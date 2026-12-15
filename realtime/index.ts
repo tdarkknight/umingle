@@ -6,6 +6,7 @@ import { createServer } from "node:http";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../src/generated/prisma/client";
 import { createRealtimeServer } from "./server";
+import { cooldownFromEnv } from "../src/lib/realtime/matchmaking";
 
 const port = Number(process.env.REALTIME_PORT ?? process.env.PORT ?? 4000);
 const secret = process.env.REALTIME_SECRET ?? "";
@@ -30,6 +31,7 @@ const server = createRealtimeServer(
   {
   db,
   secret,
+  repeatMatchCooldownMs: cooldownFromEnv(process.env.REPEAT_MATCH_COOLDOWN_SECONDS),
   corsOrigin: appUrl.split(",").map((s) => s.trim()),
     log: (msg, extra) => console.log(`[realtime] ${msg}`, extra ?? ""),
   },

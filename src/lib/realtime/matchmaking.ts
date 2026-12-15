@@ -21,6 +21,17 @@ export type QueueEntry = {
 
 export const REPEAT_MATCH_COOLDOWN_MS = 10 * 60 * 1000;
 
+/**
+ * Cooldown from REPEAT_MATCH_COOLDOWN_SECONDS (0 turns it off, e.g. while
+ * testing with only a few people online); default 10 minutes.
+ */
+export function cooldownFromEnv(value: string | undefined): number {
+  if (value === undefined || value.trim() === "") return REPEAT_MATCH_COOLDOWN_MS;
+  const seconds = Number(value);
+  if (!Number.isFinite(seconds) || seconds < 0) throw new Error("REPEAT_MATCH_COOLDOWN_SECONDS must be a number >= 0");
+  return Math.round(seconds * 1000);
+}
+
 export function canPair(a: QueueEntry, b: QueueEntry, now: number, cooldownMs = REPEAT_MATCH_COOLDOWN_MS): boolean {
   if (a.userId === b.userId) return false;
   if (a.blocked.has(b.userId) || b.blocked.has(a.userId)) return false;
