@@ -2,8 +2,8 @@
 
 Gamified random video chat: meet people, complete challenges together, earn coins and XP, unlock cosmetics.
 
-> **Status: private beta, Phase 3 of 6.** Accounts, profiles, the dashboard, random 1:1 video chat and in-chat challenges with coin/XP rewards work.
-> Daily missions, leaderboards, the shop and moderator tools are **not built yet** (see the roadmap).
+> **Status: private beta, Phase 4 of 6.** Accounts, profiles, random 1:1 video chat, in-chat challenges, coins/XP, daily missions, streaks, badges, wallet and leaderboards work.
+> The cosmetic shop and moderator tools are **not built yet** (see the roadmap).
 > Not ready for public launch: live moderation and real age verification are required first.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the architecture, schema, external services and milestones.
@@ -77,10 +77,13 @@ See [.env.example](.env.example).
 | Report + block during a chat | ✅ ends the chat, saves the report, auto-blocks. **Moderator review screen comes in Phase 6** |
 | Challenges | ✅ shared + secret challenges offered during live matches; accept/skip, timers, results verified by both people (secret missions are confirmed by the partner), rewards paid once through the ledger |
 | Coin/XP rewards | ✅ immutable ledger, idempotent, per-user row locks; caps: 600 challenge coins/day and 3 rewarded challenges per pair per day |
+| Daily missions | ✅ 3 per day (same for everyone, reset 00:00 UTC), progress derived from real matches/challenges, each pays once |
+| XP, levels, streaks, badges | ✅ match XP (capped 20/day), daily streak bonus, 5 starter achievements |
+| Wallet + leaderboards | ✅ transaction history; daily/weekly/all-time boards by XP or challenges, private profiles hidden |
 | TURN relay | ⚠️ needs a TURN provider in production; without it a share of users can't connect |
 | Matchmaking scale | ⚠️ single realtime instance (in-memory queue). Redis needed to run more than one |
 | Rate limiting | ✅ in-memory, single instance only. Move to Redis before running several instances |
-| Wallet history, daily missions, streaks, leaderboards, shop, moderator tools | ⏳ Phases 4–6 (tables already exist) |
+| Shop, inventory, moderator tools | ⏳ Phases 5–6 (tables already exist) |
 
 ## Testing
 

@@ -62,6 +62,10 @@ export type ChallengeOptions = {
   now?: () => number;
   rand?: () => number;
   log?: (msg: string, extra?: Record<string, unknown>) => void;
+  /** Called after a challenge settles (missions/achievements refresh). */
+  onSettled?: (userIds: readonly string[]) => void;
+  /** Registers background work so the server can wait for it on shutdown. */
+  track?: <T>(p: Promise<T>) => Promise<T>;
 };
 
 export function createChallengeCoordinator(db: PrismaClient, send: Send, opts: ChallengeOptions = {}) {
@@ -72,6 +76,8 @@ export function createChallengeCoordinator(db: PrismaClient, send: Send, opts: C
     now = Date.now,
     rand = Math.random,
     log = () => {},
+    onSettled = () => {},
+    track = <T,>(p: Promise<T>) => p,
   } = opts;
   const matches = new Map<string, MatchChallenges>();
 
@@ -127,7 +133,7 @@ export function createChallengeCoordinator(db: PrismaClient, send: Send, opts: C
     r.timer = setTimeout(() => {
       if (m.current !== r) return;
       const next = tick(r.state, now());
-      if (next !== r.state) void applyState(m, r, next);
+      if (next !== r.state) void track(applyState(m, r, next)).catch((err) => log("challenge tick failed", { err: String(err) }));
       else armTimer(m, r);
     }, wait);
   }
@@ -175,7 +181,7 @@ export function createChallengeCoordinator(db: PrismaClient, send: Send, opts: C
   function scheduleNext(m: MatchChallenges, delay: number) {
     clearTimeout(m.nextTimer);
     if (m.closed || m.count >= maxPerMatch) return;
-    m.nextTimer = setTimeout(() => void offerNext(m).catch((err) => log("offer failed", { err: String(err) })), delay);
+    m.nextTimer = setTimeout(() => void track(offerNext(m)).catch((err) => log("offer failed", { err: String(err) })), delay);
   }
 
   /** Persists a new state; on a final state, settles rewards and moves on. */
@@ -239,6 +245,7 @@ export function createChallengeCoordinator(db: PrismaClient, send: Send, opts: C
     }
     broadcast(m);
     log("challenge settled", { matchId: m.matchId, status });
+    if (status === "COMPLETED") onSettled(m.users);
     scheduleNext(m, nextOfferDelayMs);
   }
 

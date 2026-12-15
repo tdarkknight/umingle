@@ -9,9 +9,9 @@ import type { CurrentUser } from "@/server/auth/current-user";
 const links = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, ready: true },
   { href: "/chat", label: "Match", icon: Video, ready: true },
-  { href: null, label: "Missions", icon: Swords, ready: false, phase: 4 },
+  { href: "/missions", label: "Missions", icon: Swords, ready: true },
   { href: null, label: "Shop", icon: ShoppingBag, ready: false, phase: 5 },
-  { href: null, label: "Leaderboard", icon: Trophy, ready: false, phase: 4 },
+  { href: "/leaderboard", label: "Leaderboard", icon: Trophy, ready: true },
 ] as const;
 
 export function AppNav({ user }: { user: CurrentUser }) {
@@ -39,7 +39,9 @@ export function AppNav({ user }: { user: CurrentUser }) {
           )}
         </nav>
         <div className="ml-auto flex items-center gap-3">
-          <CoinAmount amount={user.coinBalance} className="rounded-full border border-border bg-surface px-3 py-1 text-sm" />
+          <Link href="/wallet" aria-label="Wallet" className="rounded-full border border-border bg-surface px-3 py-1 text-sm hover:border-coin/50">
+            <CoinAmount amount={user.coinBalance} />
+          </Link>
           <Link href={`/u/${user.username}`} className="flex items-center gap-2 rounded-full hover:opacity-90" aria-label="Your profile">
             <UserAvatar username={user.username} size={34} />
           </Link>

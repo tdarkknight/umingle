@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Award, Flame, Lock, Swords, Trophy, Video } from "lucide-react";
+import { Award, Flame, Swords, Trophy, Video } from "lucide-react";
 import { requireUser, isSuspended } from "@/server/auth/current-user";
 import { getFeaturedChallenges, getLeaderboardPreview, getRecentAchievements } from "@/server/services/profiles";
 import { levelFromXp } from "@/lib/progression";
@@ -12,16 +12,23 @@ import { UserAvatar } from "@/components/ui/user-avatar";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { ChallengeCard } from "@/components/challenge-card";
+import { MissionList } from "@/components/mission-list";
+import { missionsFor } from "@/server/services/gamification";
+import { effectiveStreak } from "@/server/progression/time";
+import { db } from "@/server/db";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
 export default async function DashboardPage() {
   const user = await requireUser();
-  const [challenges, leaders, achievements] = await Promise.all([
+  const [challenges, leaders, achievements, missions, streakRow] = await Promise.all([
     getFeaturedChallenges(4),
     getLeaderboardPreview(5),
     getRecentAchievements(user.id, 3),
+    missionsFor(user.id),
+    db.user.findUnique({ where: { id: user.id }, select: { currentStreak: true, lastActiveDay: true } }),
   ]);
+  const streak = effectiveStreak(streakRow?.currentStreak ?? 0, streakRow?.lastActiveDay ?? null);
   const progress = levelFromXp(user.xp);
   const suspended = isSuspended(user);
 
@@ -75,7 +82,7 @@ export default async function DashboardPage() {
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
         <Stat icon={<Video className="size-4" />} label="Matches" value={user.totalMatches} />
         <Stat icon={<Swords className="size-4" />} label="Challenges done" value={user.totalChallengesCompleted} />
-        <Stat icon={<Flame className="size-4" />} label="Day streak" value={user.currentStreak} />
+        <Stat icon={<Flame className="size-4" />} label="Day streak" value={streak} />
         <Stat icon={<Award className="size-4" />} label="Lifetime XP" value={user.xp} />
       </div>
 
@@ -102,15 +109,20 @@ export default async function DashboardPage() {
           <Card>
             <CardHeader>
               <CardTitle>Daily missions</CardTitle>
-              <Lock className="size-4 text-muted" aria-hidden />
+              <Link href="/missions" className="text-xs text-muted hover:text-fg">
+                View all
+              </Link>
             </CardHeader>
-            <EmptyState text="Daily missions unlock once matching and challenges are live." />
+            <MissionList missions={missions} compact />
           </Card>
 
           <Card>
             <CardHeader>
               <CardTitle>Top players</CardTitle>
-              <Trophy className="size-4 text-coin" aria-hidden />
+              <Link href="/leaderboard" className="text-xs text-muted hover:text-fg">
+                <Trophy className="mr-1 inline size-4 text-coin" aria-hidden />
+                Full board
+              </Link>
             </CardHeader>
             {leaders.length === 0 ? (
               <EmptyState text="No one has earned XP yet. Be the first." />

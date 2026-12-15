@@ -72,6 +72,7 @@ export function useVideoChat() {
   const [challenge, setChallenge] = useState<{ view: ChallengeView; clockOffset: number } | null>(null);
   const [challengeResult, setChallengeResult] = useState<ChallengeResult | null>(null);
   const [balance, setBalance] = useState<number | null>(null);
+  const [notices, setNotices] = useState<{ id: number; title: string; detail: string }[]>([]);
 
   const socketRef = useRef<ChatSocket | null>(null);
   const pcRef = useRef<RTCPeerConnection | null>(null);
@@ -266,6 +267,14 @@ export function useVideoChat() {
         setChallengeResult({ id, title, status, reward, at: Date.now() });
         if (reward) setBalance(reward.balance);
       });
+      socket.on("progress:update", ({ missions, achievements, balance }) => {
+        const items = [
+          ...missions.map((m) => ({ title: `Mission complete: ${m.title}`, detail: `+${m.coins} coins · +${m.xp} XP` })),
+          ...achievements.map((a) => ({ title: `Badge unlocked: ${a}`, detail: "Shown on your profile" })),
+        ].map((n, i) => ({ ...n, id: Date.now() + i }));
+        if (items.length) setNotices((prev) => [...prev, ...items].slice(-3));
+        if (balance !== null) setBalance(balance);
+      });
       socket.on("match:peer-reconnecting", ({ matchId }) => {
         const m = matchRef.current;
         if (m?.id !== matchId) return;
@@ -438,6 +447,7 @@ export function useVideoChat() {
   );
 
   const dismissResult = useCallback(() => setChallengeResult(null), []);
+  const dismissNotice = useCallback((id: number) => setNotices((prev) => prev.filter((n) => n.id !== id)), []);
 
   const toggleMic = useCallback(() => {
     const track = localRef.current?.getAudioTracks()[0];
@@ -476,6 +486,8 @@ export function useVideoChat() {
     challenge,
     challengeResult,
     balance,
+    notices,
+    dismissNotice,
     enableMedia,
     start,
     next,

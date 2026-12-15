@@ -304,7 +304,7 @@ describe("challenges in a match", () => {
     // A duplicate report can't pay again.
     expect((await call((cb: (r: { ok: boolean }) => void) => a.emit("challenge:report", { matchId, id: va.id, success: true }, cb))).ok).toBe(false);
     for (const u of [ua, ub]) {
-      expect(await db.user.findUniqueOrThrow({ where: { id: u.id } })).toMatchObject({ coinBalance: 15, xp: 20, totalChallengesCompleted: 1 });
+      expect(await db.user.findUniqueOrThrow({ where: { id: u.id } })).toMatchObject({ coinBalance: 15, xp: 20 + 5 + 10, totalChallengesCompleted: 1 }) // challenge + match + day-1 streak XP;
     }
     expect(await db.coinTransaction.count()).toBe(2);
   });

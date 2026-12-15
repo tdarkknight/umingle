@@ -87,6 +87,12 @@ export interface ServerToClientEvents {
   /** Current challenge for you, or null to hide it. */
   "challenge:state": (data: { matchId: string; view: ChallengeView | null; serverNow: number }) => void;
   "challenge:result": (data: { matchId: string; id: string; title: string; status: ChallengeFinalStatus; reward: ChallengeReward | null }) => void;
+  /** Missions finished / badges unlocked since the last update. */
+  "progress:update": (data: {
+    missions: { title: string; coins: number; xp: number }[];
+    achievements: string[];
+    balance: number | null;
+  }) => void;
   /** Fatal for this connection (banned, suspended, signed in elsewhere...). */
   "session:error": (data: { code: SessionErrorCode; message: string }) => void;
 }

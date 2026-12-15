@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 import { useVideoChat, type ChatPhase, type MediaErrorKind } from "./use-video-chat";
 import { VideoTile } from "./video-tile";
 import { ReportDialog } from "./report-dialog";
-import { ChallengePanel, ChallengeResultToast } from "./challenge-panel";
+import { ChallengePanel, ChallengeResultToast, ProgressNotice } from "./challenge-panel";
 import { useRouter } from "next/navigation";
 import { CoinAmount } from "@/components/ui/coin";
 
@@ -68,6 +68,9 @@ export function VideoChat({ hasTurn }: { hasTurn: boolean }) {
 
           {/* Challenge card + results */}
           <div className="absolute bottom-3 left-3 right-28 flex flex-col items-start gap-2 sm:right-52">
+            {chat.notices.map((n) => (
+              <ProgressNotice key={n.id} {...n} onDismiss={chat.dismissNotice} />
+            ))}
             {chat.challengeResult ? <ChallengeResultToast result={chat.challengeResult} onDismiss={chat.dismissResult} /> : null}
             {chat.challenge && phase.name === "connected" ? (
               <ChallengePanel

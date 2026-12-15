@@ -8,6 +8,7 @@ import { Server, type Socket } from "socket.io";
 import type { PrismaClient } from "../src/generated/prisma/client";
 import { verifyRealtimeToken } from "../src/lib/realtime/token";
 import { createChallengeCoordinator, type ChallengeOptions } from "./challenges";
+import { checkAchievements, recordMatchParticipation, refreshMissions } from "../src/server/progression/missions";
 import { MatchQueue, REPEAT_MATCH_COOLDOWN_MS, type QueueEntry } from "../src/lib/realtime/matchmaking";
 import {
   REPORT_REASONS,
@@ -72,6 +73,18 @@ export function createRealtimeServer(opts: RealtimeOptions, httpServer: HttpServ
     pingTimeout: 8_000,
   });
 
+  // Background DB work started from events/timers. close() waits for it so a
+  // shutdown never cuts a transaction in half.
+  const inFlight = new Set<Promise<unknown>>();
+  function track<T>(p: Promise<T>): Promise<T> {
+    inFlight.add(p);
+    void p.finally(() => inFlight.delete(p)).catch(() => {});
+    return p;
+  }
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const tracked = <A extends any[]>(fn: (...args: A) => Promise<unknown>) => (...args: A) => void track(fn(...args));
+
   const queue = new MatchQueue(repeatMatchCooldownMs);
   const sockets = new Map<string, ClientSocket>(); // userId -> current socket
   const matches = new Map<string, LiveMatch>(); // matchId -> match
@@ -83,8 +96,27 @@ export function createRealtimeServer(opts: RealtimeOptions, httpServer: HttpServ
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (sockets.get(userId) as any)?.emit(event, data);
     },
-    { log, ...opts.challenges },
+    { log, onSettled: (ids) => void track(updateProgress(ids)), track, ...opts.challenges },
   );
+
+  /** Recomputes missions + achievements and tells each user what they just earned. */
+  async function updateProgress(userIds: readonly string[]) {
+    for (const userId of userIds) {
+      try {
+        const missions = await refreshMissions(db, userId);
+        const achievements = await checkAchievements(db, userId);
+        if (missions.length || achievements.length) {
+          sockets.get(userId)?.emit("progress:update", {
+            missions: missions.map((m) => ({ title: m.title, coins: m.coins, xp: m.xp })),
+            achievements,
+            balance: missions.at(-1)?.balance ?? null,
+          });
+        }
+      } catch (err) {
+        log("progress update failed", { err: String(err) });
+      }
+    }
+  }
 
   // ── Auth ───────────────────────────────────────────────────
   io.use(async (socket, next) => {
@@ -213,7 +245,7 @@ export function createRealtimeServer(opts: RealtimeOptions, httpServer: HttpServ
     matches.set(match.id, match);
     userMatch.set(a.id, match.id);
     userMatch.set(b.id, match.id);
-    match.connectTimer = setTimeout(() => void endMatch(match, "TIMEOUT", null), connectTimeoutMs);
+    match.connectTimer = setTimeout(() => void track(endMatch(match, "TIMEOUT", null)), connectTimeoutMs);
 
     // Sockets may have been swapped by a reconnect during the insert.
     sockets.get(a.id)?.emit("match:found", { matchId: match.id, peer: info(b), initiator: true });
@@ -262,7 +294,13 @@ export function createRealtimeServer(opts: RealtimeOptions, httpServer: HttpServ
       ]);
     } catch (err) {
       log("match activate failed", { err: String(err) });
+      return;
     }
+    const ids = match.users.map((u) => u.id);
+    for (const id of ids) {
+      await recordMatchParticipation(db, id, match.id).catch((err) => log("participation failed", { err: String(err) }));
+    }
+    await updateProgress(ids);
   }
 
   function validSignal(signal: unknown): signal is SignalPayload {
@@ -319,7 +357,7 @@ export function createRealtimeServer(opts: RealtimeOptions, httpServer: HttpServ
       challenges.resync(live.id, user.id);
     }
 
-    socket.on("queue:join", async (ack) => {
+    socket.on("queue:join", tracked(async (ack) => {
       const reply = safeAck(ack);
       try {
         reply(await joinQueue(socket));
@@ -327,7 +365,7 @@ export function createRealtimeServer(opts: RealtimeOptions, httpServer: HttpServ
         log("join failed", { err: String(err) });
         reply({ ok: false, error: "SERVER_ERROR" });
       }
-    });
+    }));
 
     socket.on("queue:leave", (ack) => {
       queue.remove(user.id);
@@ -342,10 +380,10 @@ export function createRealtimeServer(opts: RealtimeOptions, httpServer: HttpServ
 
     socket.on("match:connected", (data) => {
       const match = currentMatch(user.id, data?.matchId);
-      if (match) void markConnected(match, user.id);
+      if (match) void track(markConnected(match, user.id));
     });
 
-    socket.on("match:leave", async (data, ack) => {
+    socket.on("match:leave", tracked(async (data, ack) => {
       const reply = safeAck(ack);
       const match = currentMatch(user.id, data?.matchId);
       if (match) await endMatch(match, "SKIP", user.id);
@@ -358,9 +396,9 @@ export function createRealtimeServer(opts: RealtimeOptions, httpServer: HttpServ
       } else {
         reply({ ok: true });
       }
-    });
+    }));
 
-    socket.on("match:report", async (data, ack) => {
+    socket.on("match:report", tracked(async (data, ack) => {
       const reply = safeAck(ack);
       // Reports are allowed for the current match only, so nobody can mass-report strangers.
       const match = currentMatch(user.id, data?.matchId);
@@ -381,9 +419,9 @@ export function createRealtimeServer(opts: RealtimeOptions, httpServer: HttpServ
       }
       await endMatch(match, "REPORT", user.id, "SKIP");
       reply({ ok: true });
-    });
+    }));
 
-    socket.on("match:block", async (data, ack) => {
+    socket.on("match:block", tracked(async (data, ack) => {
       const reply = safeAck(ack);
       const match = currentMatch(user.id, data?.matchId);
       if (!match) return reply({ ok: false, error: "NO_MATCH" });
@@ -395,9 +433,9 @@ export function createRealtimeServer(opts: RealtimeOptions, httpServer: HttpServ
       }
       await endMatch(match, "SKIP", user.id);
       reply({ ok: true });
-    });
+    }));
 
-    socket.on("challenge:respond", async (data, ack) => {
+    socket.on("challenge:respond", tracked(async (data, ack) => {
       const reply = safeAck(ack);
       const match = currentMatch(user.id, data?.matchId);
       if (!match || !match.active) return reply({ ok: false, error: "NO_MATCH" });
@@ -407,9 +445,9 @@ export function createRealtimeServer(opts: RealtimeOptions, httpServer: HttpServ
         log("challenge respond failed", { err: String(err) });
         reply({ ok: false, error: "SERVER_ERROR" });
       }
-    });
+    }));
 
-    socket.on("challenge:report", async (data, ack) => {
+    socket.on("challenge:report", tracked(async (data, ack) => {
       const reply = safeAck(ack);
       const match = currentMatch(user.id, data?.matchId);
       if (!match || !match.active) return reply({ ok: false, error: "NO_MATCH" });
@@ -419,7 +457,7 @@ export function createRealtimeServer(opts: RealtimeOptions, httpServer: HttpServ
         log("challenge report failed", { err: String(err) });
         reply({ ok: false, error: "SERVER_ERROR" });
       }
-    });
+    }));
 
     socket.on("disconnect", () => {
       if (sockets.get(user.id) !== socket) return; // replaced by a newer connection
@@ -433,7 +471,7 @@ export function createRealtimeServer(opts: RealtimeOptions, httpServer: HttpServ
       sockets.get(peer.id)?.emit("match:peer-reconnecting", { matchId: match.id, graceSeconds: Math.round(reconnectGraceMs / 1000) });
       match.graceTimers.set(
         user.id,
-        setTimeout(() => void endMatch(match, "DISCONNECT", user.id), reconnectGraceMs),
+        setTimeout(() => void track(endMatch(match, "DISCONNECT", user.id)), reconnectGraceMs),
       );
     });
   });
@@ -445,6 +483,7 @@ export function createRealtimeServer(opts: RealtimeOptions, httpServer: HttpServ
     stats: () => ({ queued: queue.size, liveMatches: matches.size, sockets: sockets.size }),
     async close() {
       challenges.stopAll();
+      while (inFlight.size) await Promise.allSettled([...inFlight]);
       for (const m of matches.values()) {
         clearTimeout(m.connectTimer);
         for (const t of m.graceTimers.values()) clearTimeout(t);

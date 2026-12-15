@@ -1,6 +1,6 @@
 # UMingle architecture
 
-Status: Phases 1 (Foundation), 2 (Video chat) and 3 (Challenges) implemented. Later phases are planned below and are **not built yet**.
+Status: Phases 1–4 (Foundation, Video chat, Challenges, Gamification) implemented. Later phases are planned below and are **not built yet**.
 
 ## 1. System overview
 
@@ -126,7 +126,7 @@ All tables exist from the first migration so later phases only add code, not ris
 | **1. Foundation** ✅ | stack, schema + migrations, seed, auth (email, Google, reset, logout), invite-only beta, 18+ gate, profiles + privacy, design system, landing, dashboard, tests | build, lint, typecheck and tests pass; register → dashboard → settings → logout → login works in a real browser |
 | **2. Video chat** ✅ | realtime server, signed token auth on socket, queue, pairing with block + repeat-match + cooldown rules, WebRTC P2P with TURN, camera/mic permission UX, skip, disconnect, reconnect, match lifecycle rows | two browsers can match, see each other, skip and rematch; blocked users never pair |
 | **3. Challenges** ✅ | challenge selection per match, shared + secret flows, both-sides accept, timers, completion confirmation from both users plus server checks (min match duration, timer elapsed), idempotent reward, disputes | a completed challenge pays exactly once even with retries |
-| 4. Gamification | wallet + history page, XP/levels, daily missions (UTC reset), streaks, daily/weekly/all-time leaderboards, daily earning caps | caps and idempotency covered by tests |
+| **4. Gamification** ✅ | wallet + history page, XP/levels, daily missions (UTC reset), streaks, daily/weekly/all-time leaderboards, daily earning caps | caps and idempotency covered by tests |
 | 5. Marketplace | shop, purchase (ledger debit in a transaction), inventory, equip, profile cosmetics | can't buy without balance, can't buy twice |
 | 6. Safety & launch | report flow (ends match), block, moderator queue + suspend/ban, abuse heuristics (alt farming), Redis limits, load test, mobile polish, deploy | moderation and age assurance in place before opening beyond invites |
 
@@ -163,3 +163,15 @@ All tables exist from the first migration so later phases only add code, not ris
 - Settling is a single DB transaction: a conditional `UPDATE ... WHERE status IN (PENDING, ACTIVE)` so only one path can settle, then `payChallengeReward` for each winner.
 - `src/server/economy/ledger.ts` is the only code that changes coins/XP: locks the user row (`FOR UPDATE`), checks the idempotency key, writes `coin_transactions` + `xp_events`, updates the cached balance/XP/level.
 - Anti-farming: daily challenge coin cap (600), per-pair daily cap (3 rewarded challenges), plus the matchmaking repeat cooldown.
+
+## 9. Gamification (Phase 4)
+
+- Time policy: every daily thing (missions, caps, streaks, daily leaderboard) resets at 00:00 UTC; weekly boards start Monday 00:00 UTC. The UI shows the reset in the user's local time.
+- `src/server/progression/missions.ts`:
+  - Daily missions: 3 of 5 templates per day by deterministic rotation, created lazily (`createMany ... skipDuplicates`).
+  - Progress is derived from source tables (connected matches, completed challenges, challenge coins) so it can be recomputed any time; payout is guarded by a conditional `is_completed` update plus the ledger idempotency key.
+  - Match participation: 5 XP per connected match (max 20 per day) and a daily streak (+10 XP per streak day, max 70).
+  - Achievements: first match, first challenge, 10 challenges, 7-day streak, 5 secret missions.
+- The realtime server refreshes missions/achievements after a match connects and after a completed challenge, and pushes `progress:update` to the player. Pages refresh them on load too.
+- Leaderboards (`src/server/services/gamification.ts`) only rank earned progress (XP, challenges) and hide private, banned and ineligible accounts.
+- Realtime shutdown waits for in-flight DB work (`track()`), so no transaction is cut off.

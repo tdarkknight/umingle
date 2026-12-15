@@ -194,3 +194,18 @@ export function ChallengeResultToast({ result, onDismiss }: { result: ChallengeR
     </div>
   );
 }
+
+export function ProgressNotice({ id, title, detail, onDismiss }: { id: number; title: string; detail: string; onDismiss: (id: number) => void }) {
+  useEffect(() => {
+    const t = setTimeout(() => onDismiss(id), 6000);
+    return () => clearTimeout(t);
+  }, [id, onDismiss]);
+  return (
+    <div role="status" className="w-full max-w-sm rounded-xl border border-coin/40 bg-black/75 px-3.5 py-2.5 backdrop-blur-md animate-fade-in">
+      <p className="flex items-center gap-2 text-sm font-semibold">
+        <Sparkles className="size-4 text-coin" aria-hidden /> {title}
+      </p>
+      <p className="text-xs text-muted">{detail}</p>
+    </div>
+  );
+}
