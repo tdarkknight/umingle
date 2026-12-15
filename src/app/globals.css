@@ -1,26 +1,127 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+/*
+ * UMingle design tokens. Dark-only for the MVP.
+ * Charcoal surfaces, purple (primary) and electric blue (accent).
+ */
+@theme {
+  --color-bg: #0b0b10;
+  --color-surface: #13131b;
+  --color-surface-2: #1b1b26;
+  --color-border: #2a2a3a;
+  --color-fg: #ececf3;
+  --color-muted: #9a9ab0;
+  --color-primary: #8b5cf6;
+  --color-primary-hover: #7c4ef0;
+  --color-primary-fg: #ffffff;
+  --color-accent: #3b82f6;
+  --color-accent-bright: #38bdf8;
+  --color-success: #22c55e;
+  --color-warning: #f59e0b;
+  --color-danger: #ef4444;
+  --color-coin: #fbbf24;
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+  --color-rarity-common: #9ca3af;
+  --color-rarity-rare: #3b82f6;
+  --color-rarity-epic: #a855f7;
+  --color-rarity-legendary: #f59e0b;
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+  --radius-card: 1rem;
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+
+  --animate-fade-in: fade-in 0.3s ease-out both;
+  @keyframes fade-in {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: none; }
   }
 }
 
+:root {
+  color-scheme: dark;
+}
+
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--color-bg);
+  color: var(--color-fg);
+  font-family: var(--font-sans);
+}
+
+.bg-brand-gradient {
+  background-image: linear-gradient(135deg, var(--color-primary) 0%, var(--color-accent) 100%);
+}
+
+.text-brand-gradient {
+  background-image: linear-gradient(90deg, #a78bfa 0%, var(--color-accent-bright) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.bg-glow {
+  background:
+    radial-gradient(600px circle at 15% 0%, rgb(139 92 246 / 0.18), transparent 60%),
+    radial-gradient(500px circle at 90% 10%, rgb(59 130 246 / 0.14), transparent 60%);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-accent-bright);
+  outline-offset: 2px;
+}
+
+/* ── Cosmetics (see src/lib/cosmetics.ts) ───────────────────── */
+.cos-frame-neon { box-shadow: 0 0 0 3px #a78bfa, 0 0 18px 2px rgb(167 139 250 / 0.6); }
+.cos-frame-electric { box-shadow: 0 0 0 3px #38bdf8, 0 0 14px 3px rgb(56 189 248 / 0.7); animation: cos-pulse 1.6s ease-in-out infinite; }
+.cos-frame-aurora { position: relative; overflow: hidden; padding: 3px; isolation: isolate; box-shadow: 0 0 16px 2px rgb(167 139 250 / 0.45); }
+.cos-frame-aurora::before {
+  content: ""; position: absolute; inset: -50%; z-index: -1;
+  background: conic-gradient(#22d3ee, #a78bfa, #f472b6, #34d399, #22d3ee);
+  animation: cos-spin 4s linear infinite;
+}
+.cos-frame-crown { box-shadow: 0 0 0 3px #fbbf24, 0 0 16px 2px rgb(251 191 36 / 0.55); position: relative; }
+.cos-frame-crown::after { content: "👑"; position: absolute; top: -0.9em; left: 50%; transform: translateX(-50%) rotate(-8deg); font-size: 0.55em; }
+
+.cos-name-rainbow {
+  background-image: linear-gradient(90deg, #f87171, #fbbf24, #34d399, #38bdf8, #a78bfa, #f87171);
+  background-size: 200% auto; -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: cos-slide 3s linear infinite;
+}
+.cos-name-gold {
+  background-image: linear-gradient(180deg, #fde68a, #f59e0b 60%, #b45309);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+
+.cos-bg-synthwave {
+  background:
+    linear-gradient(transparent 60%, rgb(236 72 153 / 0.25)),
+    repeating-linear-gradient(0deg, transparent 0 22px, rgb(236 72 153 / 0.35) 22px 23px),
+    repeating-linear-gradient(90deg, transparent 0 22px, rgb(139 92 246 / 0.3) 22px 23px),
+    linear-gradient(180deg, #1e1035, #3b0a45);
+}
+.cos-bg-starfield {
+  background:
+    radial-gradient(1px 1px at 20% 30%, #fff, transparent),
+    radial-gradient(1px 1px at 70% 60%, #fff, transparent),
+    radial-gradient(1.5px 1.5px at 40% 80%, #cbd5e1, transparent),
+    radial-gradient(1px 1px at 85% 20%, #fff, transparent),
+    radial-gradient(1px 1px at 10% 70%, #e2e8f0, transparent),
+    radial-gradient(1.5px 1.5px at 55% 15%, #fff, transparent),
+    linear-gradient(180deg, #020617, #0f172a);
+  background-size: 180px 180px, 220px 220px, 260px 260px, 200px 200px, 240px 240px, 300px 300px, auto;
+}
+
+.cos-theme-midnight { background: linear-gradient(160deg, #0b1f4d 0%, #0b0b10 70%); border-color: rgb(59 130 246 / 0.35); }
+
+@keyframes cos-spin { to { transform: rotate(360deg); } }
+@keyframes cos-pulse { 50% { box-shadow: 0 0 0 3px #38bdf8, 0 0 22px 6px rgb(56 189 248 / 0.9); } }
+@keyframes cos-slide { to { background-position: 200% center; } }
+
+@keyframes confetti-fall {
+  0% { transform: translate3d(0, -10vh, 0) rotate(0); opacity: 1; }
+  100% { transform: translate3d(var(--dx), 110vh, 0) rotate(720deg); opacity: 0.8; }
+}
+.confetti-piece { position: absolute; top: 0; width: 8px; height: 14px; border-radius: 2px; animation: confetti-fall 2.2s ease-in forwards; }
+
+@media (prefers-reduced-motion: reduce) {
+  .cos-frame-electric, .cos-frame-aurora::before, .cos-name-rainbow, .confetti-piece { animation: none; }
 }

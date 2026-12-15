@@ -1,0 +1,509 @@
+// UMingle database schema.
+// Conventions: snake_case table/column names in Postgres, camelCase in TypeScript.
+// Money-like values (coins) are integers. The coin ledger (CoinTransaction) is the
+// source of truth; User.coinBalance is a cached total updated in the same DB transaction.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ───────────────────────────── Enums ─────────────────────────────
+
+enum AccountStatus {
+  ACTIVE
+  SUSPENDED
+  BANNED
+}
+
+enum AgeEligibilityStatus {
+  PENDING // no date of birth yet (e.g. fresh Google sign-in)
+  ELIGIBLE
+  INELIGIBLE
+}
+
+enum UserRole {
+  USER
+  MODERATOR
+  ADMIN
+}
+
+enum ProfileVisibility {
+  PUBLIC
+  PRIVATE
+}
+
+enum MatchStatus {
+  CONNECTING
+  ACTIVE
+  ENDED
+  ABORTED
+}
+
+enum MatchEndReason {
+  SKIP
+  DISCONNECT
+  REPORT
+  TIMEOUT
+  ERROR
+}
+
+enum ChallengeType {
+  SHARED
+  SECRET
+}
+
+enum Difficulty {
+  EASY
+  MEDIUM
+  HARD
+}
+
+enum MatchChallengeStatus {
+  PENDING
+  ACCEPTED
+  ACTIVE
+  COMPLETED
+  DECLINED
+  EXPIRED
+  CANCELLED
+  DISPUTED
+}
+
+enum CoinTransactionType {
+  CHALLENGE_REWARD
+  MISSION_REWARD
+  STREAK_REWARD
+  PURCHASE
+  ADMIN_ADJUSTMENT
+  REFUND
+}
+
+enum XpSource {
+  CHALLENGE
+  MISSION
+  MATCH
+  STREAK
+}
+
+enum CosmeticCategory {
+  PROFILE_FRAME
+  AVATAR
+  USERNAME_EFFECT
+  CHAT_BACKGROUND
+  PROFILE_THEME
+  BADGE
+  ANIMATED_EFFECT
+}
+
+enum Rarity {
+  COMMON
+  RARE
+  EPIC
+  LEGENDARY
+}
+
+enum MissionType {
+  COMPLETE_CHALLENGES
+  MATCH_UNIQUE_USERS
+  COMPLETE_SHARED_CHALLENGES
+  COMPLETE_SECRET_CHALLENGES
+  EARN_COINS
+}
+
+enum ReportReason {
+  NUDITY_SEXUAL
+  MINOR_SAFETY
+  HARASSMENT
+  HATE
+  VIOLENCE_SELF_HARM
+  SPAM_SCAM
+  OTHER
+}
+
+enum ReportStatus {
+  OPEN
+  REVIEWING
+  ACTIONED
+  DISMISSED
+}
+
+enum ModerationActionType {
+  WARN
+  SUSPEND
+  BAN
+  UNBAN
+  DISMISS_REPORT
+}
+
+// ───────────────────────────── Identity ─────────────────────────────
+
+model User {
+  id                   String               @id @default(cuid())
+  email                String               @unique
+  emailVerifiedAt      DateTime?            @map("email_verified_at")
+  username             String               @unique
+  passwordHash         String?              @map("password_hash")
+  avatarUrl            String?              @map("avatar_url")
+  bio                  String?              @db.VarChar(160)
+  dateOfBirth          DateTime?            @map("date_of_birth") @db.Date
+  ageEligibilityStatus AgeEligibilityStatus @default(PENDING) @map("age_eligibility_status")
+  accountStatus        AccountStatus        @default(ACTIVE) @map("account_status")
+  suspendedUntil       DateTime?            @map("suspended_until")
+  role                 UserRole             @default(USER)
+  profileVisibility    ProfileVisibility    @default(PUBLIC) @map("profile_visibility")
+  inviteCodeId         String?              @map("invite_code_id")
+  inviteCode           InviteCode?          @relation("InviteRedeemer", fields: [inviteCodeId], references: [id], onDelete: SetNull)
+
+  level       Int @default(1)
+  xp          Int @default(0) // lifetime XP; level is derived from it
+  coinBalance Int @default(0) @map("coin_balance") // cached; CHECK (coin_balance >= 0)
+
+  totalMatches             Int       @default(0) @map("total_matches")
+  totalChallengesCompleted Int       @default(0) @map("total_challenges_completed")
+  currentStreak            Int       @default(0) @map("current_streak")
+  longestStreak            Int       @default(0) @map("longest_streak")
+  lastActiveDay            DateTime? @map("last_active_day") @db.Date
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  sessions            Session[]
+  oauthAccounts       OAuthAccount[]
+  passwordResetTokens PasswordResetToken[]
+  invitesCreated      InviteCode[]         @relation("InviteCreator")
+  matchesAsOne        Match[]              @relation("MatchUserOne")
+  matchesAsTwo        Match[]              @relation("MatchUserTwo")
+  coinTransactions    CoinTransaction[]
+  xpEvents            XpEvent[]
+  inventory           UserInventory[]
+  missions            UserMission[]
+  achievements        UserAchievement[]
+  reportsFiled        Report[]             @relation("Reporter")
+  reportsReceived     Report[]             @relation("Reported")
+  blocksMade          Block[]              @relation("Blocker")
+  blocksReceived      Block[]              @relation("Blocked")
+  moderationActions   ModerationAction[]   @relation("ModerationTarget")
+  moderationPerformed ModerationAction[]   @relation("ModerationActor")
+  challengeAssigned   MatchChallenge[]     @relation("SecretAssignee")
+
+  @@index([xp])
+  @@map("users")
+}
+
+/// Server-side session. Only a SHA-256 hash of the cookie token is stored.
+model Session {
+  id         String   @id @default(cuid())
+  tokenHash  String   @unique @map("token_hash")
+  userId     String   @map("user_id")
+  expiresAt  DateTime @map("expires_at")
+  createdAt  DateTime @default(now()) @map("created_at")
+  lastSeenAt DateTime @default(now()) @map("last_seen_at")
+  userAgent  String?  @map("user_agent")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+model OAuthAccount {
+  id                String   @id @default(cuid())
+  provider          String
+  providerAccountId String   @map("provider_account_id")
+  userId            String   @map("user_id")
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+  @@map("oauth_accounts")
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  tokenHash String    @unique @map("token_hash")
+  userId    String    @map("user_id")
+  expiresAt DateTime  @map("expires_at")
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("password_reset_tokens")
+}
+
+/// Invite-only beta. A code can be used `maxUses` times.
+model InviteCode {
+  id          String    @id @default(cuid())
+  code        String    @unique
+  maxUses     Int       @default(1) @map("max_uses")
+  uses        Int       @default(0)
+  expiresAt   DateTime? @map("expires_at")
+  createdById String?   @map("created_by_id")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  createdBy  User?  @relation("InviteCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  redeemedBy User[] @relation("InviteRedeemer")
+
+  @@map("invite_codes")
+}
+
+// ───────────────────────────── Matching ─────────────────────────────
+
+model Match {
+  id          String          @id @default(cuid())
+  userOneId   String          @map("user_one_id")
+  userTwoId   String          @map("user_two_id")
+  status      MatchStatus     @default(CONNECTING)
+  endReason   MatchEndReason? @map("end_reason")
+  endedById   String?         @map("ended_by_id")
+  startedAt   DateTime        @default(now()) @map("started_at")
+  connectedAt DateTime?       @map("connected_at")
+  endedAt     DateTime?       @map("ended_at")
+
+  userOne    User             @relation("MatchUserOne", fields: [userOneId], references: [id], onDelete: Cascade)
+  userTwo    User             @relation("MatchUserTwo", fields: [userTwoId], references: [id], onDelete: Cascade)
+  challenges MatchChallenge[]
+  reports    Report[]
+
+  @@index([userOneId, startedAt])
+  @@index([userTwoId, startedAt])
+  @@index([status])
+  @@map("matches")
+}
+
+// ───────────────────────────── Challenges ─────────────────────────────
+
+model Challenge {
+  id              String        @id @default(cuid())
+  slug            String        @unique
+  title           String
+  description     String
+  challengeType   ChallengeType @map("challenge_type")
+  difficulty      Difficulty
+  rewardCoins     Int           @map("reward_coins")
+  rewardXp        Int           @map("reward_xp")
+  durationSeconds Int           @map("duration_seconds")
+  isActive        Boolean       @default(true) @map("is_active")
+  createdAt       DateTime      @default(now()) @map("created_at")
+
+  matchChallenges MatchChallenge[]
+
+  @@index([isActive, challengeType])
+  @@map("challenges")
+}
+
+model MatchChallenge {
+  id                 String               @id @default(cuid())
+  matchId            String               @map("match_id")
+  challengeId        String               @map("challenge_id")
+  status             MatchChallengeStatus @default(PENDING)
+  /// For SECRET challenges: the only user who sees the challenge text.
+  secretAssigneeId   String?              @map("secret_assignee_id")
+  acceptedByUserOne  Boolean              @default(false) @map("accepted_by_user_one")
+  acceptedByUserTwo  Boolean              @default(false) @map("accepted_by_user_two")
+  confirmedByUserOne Boolean              @default(false) @map("confirmed_by_user_one")
+  confirmedByUserTwo Boolean              @default(false) @map("confirmed_by_user_two")
+  createdAt          DateTime             @default(now()) @map("created_at")
+  startedAt          DateTime?            @map("started_at")
+  expiresAt          DateTime?            @map("expires_at")
+  completedAt        DateTime?            @map("completed_at")
+
+  match          Match     @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  challenge      Challenge @relation(fields: [challengeId], references: [id])
+  secretAssignee User?     @relation("SecretAssignee", fields: [secretAssigneeId], references: [id], onDelete: SetNull)
+
+  @@index([matchId])
+  @@map("match_challenges")
+}
+
+// ───────────────────────────── Economy ─────────────────────────────
+
+/// Immutable ledger. Never UPDATE or DELETE rows; correct mistakes with a new row.
+model CoinTransaction {
+  id              String              @id @default(cuid())
+  userId          String              @map("user_id")
+  amount          Int // positive = credit, negative = debit
+  balanceAfter    Int                 @map("balance_after")
+  transactionType CoinTransactionType @map("transaction_type")
+  referenceId     String?             @map("reference_id")
+  idempotencyKey  String              @unique @map("idempotency_key")
+  createdAt       DateTime            @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("coin_transactions")
+}
+
+/// XP ledger, used for daily/weekly leaderboards.
+model XpEvent {
+  id             String   @id @default(cuid())
+  userId         String   @map("user_id")
+  amount         Int
+  source         XpSource
+  referenceId    String?  @map("reference_id")
+  idempotencyKey String   @unique @map("idempotency_key")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([createdAt, userId])
+  @@index([userId, createdAt])
+  @@map("xp_events")
+}
+
+model CosmeticItem {
+  id          String           @id @default(cuid())
+  slug        String           @unique
+  name        String
+  description String
+  category    CosmeticCategory
+  rarity      Rarity
+  price       Int
+  assetUrl    String           @map("asset_url")
+  isActive    Boolean          @default(true) @map("is_active")
+  createdAt   DateTime         @default(now()) @map("created_at")
+
+  owners UserInventory[]
+
+  @@index([isActive, category])
+  @@map("cosmetic_items")
+}
+
+model UserInventory {
+  id             String    @id @default(cuid())
+  userId         String    @map("user_id")
+  cosmeticItemId String    @map("cosmetic_item_id")
+  purchasedAt    DateTime  @default(now()) @map("purchased_at")
+  equippedAt     DateTime? @map("equipped_at")
+
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  cosmeticItem CosmeticItem @relation(fields: [cosmeticItemId], references: [id])
+
+  @@unique([userId, cosmeticItemId])
+  @@map("user_inventory")
+}
+
+// ───────────────────────────── Progression ─────────────────────────────
+
+model DailyMission {
+  id          String      @id @default(cuid())
+  title       String
+  description String
+  missionType MissionType @map("mission_type")
+  targetValue Int         @map("target_value")
+  rewardCoins Int         @map("reward_coins")
+  rewardXp    Int         @map("reward_xp")
+  /// Calendar day (UTC) this mission is active for.
+  activeDate  DateTime    @map("active_date") @db.Date
+
+  userMissions UserMission[]
+
+  @@unique([activeDate, missionType])
+  @@map("daily_missions")
+}
+
+model UserMission {
+  id          String    @id @default(cuid())
+  userId      String    @map("user_id")
+  missionId   String    @map("mission_id")
+  progress    Int       @default(0)
+  isCompleted Boolean   @default(false) @map("is_completed")
+  completedAt DateTime? @map("completed_at")
+
+  user    User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  mission DailyMission @relation(fields: [missionId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, missionId])
+  @@map("user_missions")
+}
+
+model Achievement {
+  id          String @id @default(cuid())
+  slug        String @unique
+  name        String
+  description String
+  iconUrl     String @map("icon_url")
+
+  users UserAchievement[]
+
+  @@map("achievements")
+}
+
+model UserAchievement {
+  id            String   @id @default(cuid())
+  userId        String   @map("user_id")
+  achievementId String   @map("achievement_id")
+  unlockedAt    DateTime @default(now()) @map("unlocked_at")
+
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  achievement Achievement @relation(fields: [achievementId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, achievementId])
+  @@map("user_achievements")
+}
+
+// ───────────────────────────── Safety ─────────────────────────────
+
+model Report {
+  id             String       @id @default(cuid())
+  reporterId     String       @map("reporter_id")
+  reportedUserId String       @map("reported_user_id")
+  matchId        String?      @map("match_id")
+  reason         ReportReason
+  details        String?      @db.VarChar(1000)
+  status         ReportStatus @default(OPEN)
+  createdAt      DateTime     @default(now()) @map("created_at")
+  resolvedAt     DateTime?    @map("resolved_at")
+
+  reporter     User               @relation("Reporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  reportedUser User               @relation("Reported", fields: [reportedUserId], references: [id], onDelete: Cascade)
+  match        Match?             @relation(fields: [matchId], references: [id], onDelete: SetNull)
+  actions      ModerationAction[]
+
+  @@unique([reporterId, reportedUserId, matchId])
+  @@index([status, createdAt])
+  @@index([reportedUserId])
+  @@map("reports")
+}
+
+model Block {
+  id        String   @id @default(cuid())
+  blockerId String   @map("blocker_id")
+  blockedId String   @map("blocked_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  blocker User @relation("Blocker", fields: [blockerId], references: [id], onDelete: Cascade)
+  blocked User @relation("Blocked", fields: [blockedId], references: [id], onDelete: Cascade)
+
+  @@unique([blockerId, blockedId])
+  @@index([blockedId])
+  @@map("blocks")
+}
+
+model ModerationAction {
+  id         String               @id @default(cuid())
+  targetId   String               @map("target_id")
+  actorId    String?              @map("actor_id")
+  reportId   String?              @map("report_id")
+  actionType ModerationActionType @map("action_type")
+  note       String?
+  expiresAt  DateTime?            @map("expires_at")
+  createdAt  DateTime             @default(now()) @map("created_at")
+
+  target User    @relation("ModerationTarget", fields: [targetId], references: [id], onDelete: Cascade)
+  actor  User?   @relation("ModerationActor", fields: [actorId], references: [id], onDelete: SetNull)
+  report Report? @relation(fields: [reportId], references: [id], onDelete: SetNull)
+
+  @@index([targetId])
+  @@map("moderation_actions")
+}

@@ -1,0 +1,43 @@
+# Render Blueprint: one free web service (Next.js + realtime server in one
+# process) and one free Postgres database. See docs/DEPLOY.md.
+databases:
+  - name: umingle-db
+    plan: free
+    databaseName: umingle
+    user: umingle
+
+services:
+  - type: web
+    name: umingle
+    runtime: node
+    plan: free
+    buildCommand: npm ci --include=dev && npm run build
+    # Free instances have no pre-deploy step, so migrations and the (idempotent)
+    # seed run at start, before the server listens.
+    startCommand: npx prisma migrate deploy && npx tsx prisma/seed.ts && npm run start:combined
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: umingle-db
+          property: connectionString
+      - key: REALTIME_SECRET
+        generateValue: true
+      - key: REALTIME_EMBEDDED
+        value: "true"
+      - key: INVITE_ONLY
+        value: "true"
+      # You choose this in the dashboard: the code people type to sign up.
+      - key: BOOTSTRAP_INVITE_CODE
+        sync: false
+      # Optional but recommended (some mobile networks need a TURN relay).
+      - key: TURN_URLS
+        sync: false
+      - key: TURN_USERNAME
+        sync: false
+      - key: TURN_CREDENTIAL
+        sync: false
