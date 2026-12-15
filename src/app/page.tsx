@@ -3,8 +3,13 @@ import { Coins, EyeOff, Flag, Shield, Sparkles, Trophy, Users, Video } from "luc
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { SiteFooter, SiteHeader } from "@/components/layout/site-header";
+import { env } from "@/server/env";
+
+// GUEST_MODE is read at request time, never baked in at build.
+export const dynamic = "force-dynamic";
 
 export default function LandingPage() {
+  const startHref = env().GUEST_MODE ? "/start" : "/register";
   return (
     <div className="flex min-h-dvh flex-col">
       <SiteHeader />
@@ -25,7 +30,7 @@ export default function LandingPage() {
               </p>
               <div className="mt-8 flex flex-wrap gap-3">
                 <Button asChild size="lg">
-                  <Link href="/register">
+                  <Link href={startHref}>
                     <Video aria-hidden /> Start Matching
                   </Link>
                 </Button>

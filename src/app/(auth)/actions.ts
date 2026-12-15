@@ -23,6 +23,9 @@ import {
   resetPasswordWithToken,
 } from "@/server/services/accounts";
 import { sendEmail } from "@/server/mail";
+import { db } from "@/server/db";
+import type { PrismaClient } from "@/generated/prisma/client";
+import { createGuest } from "@/server/services/guests";
 
 const TOO_MANY = "Too many attempts. Please wait a few minutes and try again.";
 
@@ -136,4 +139,18 @@ export async function onboardingAction(_prev: FormState, formData: FormData): Pr
     redirect("/ineligible");
   }
   redirect("/dashboard");
+}
+
+/** One-click guest access when GUEST_MODE=true. */
+export async function guestStartAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  if (!env().GUEST_MODE) return { message: "Guest access is turned off." };
+  if (formData.get("confirmAdult") !== "on") {
+    return { errors: { confirmAdult: "Please confirm you are 18+ and accept the guidelines." } };
+  }
+  const existing = await getCurrentUser();
+  if (existing) redirect("/chat");
+  if (!rateLimit(`guest:${await clientIp()}`, 10, 60 * 60 * 1000).ok) return { message: TOO_MANY };
+  const guest = await createGuest(db as unknown as PrismaClient);
+  await createSession(guest.id, await userAgent());
+  redirect("/chat");
 }

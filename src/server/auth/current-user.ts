@@ -44,7 +44,7 @@ export type CurrentUser = NonNullable<Awaited<ReturnType<typeof getCurrentUser>>
 /** Signed in AND finished onboarding (age check passed). */
 export async function requireUser(): Promise<CurrentUser> {
   const user = await getCurrentUser();
-  if (!user) redirect("/login");
+  if (!user) redirect(process.env.GUEST_MODE === "true" ? "/start" : "/login");
   if (user.ageEligibilityStatus === "PENDING") redirect("/onboarding");
   if (user.ageEligibilityStatus === "INELIGIBLE") redirect("/ineligible");
   return user;
