@@ -11,6 +11,9 @@ import { cn } from "@/lib/utils";
 import { useVideoChat, type ChatPhase, type MediaErrorKind } from "./use-video-chat";
 import { VideoTile } from "./video-tile";
 import { ReportDialog } from "./report-dialog";
+import { ChallengePanel, ChallengeResultToast } from "./challenge-panel";
+import { useRouter } from "next/navigation";
+import { CoinAmount } from "@/components/ui/coin";
 
 const MEDIA_ERRORS: Record<MediaErrorKind, { title: string; body: string }> = {
   denied: {
@@ -27,6 +30,11 @@ export function VideoChat({ hasTurn }: { hasTurn: boolean }) {
   const chat = useVideoChat();
   const { phase } = chat;
   const [reportOpen, setReportOpen] = useState(false);
+  const router = useRouter();
+  // Refresh server-rendered bits (nav coin balance) after a reward.
+  useEffect(() => {
+    if (chat.balance !== null) router.refresh();
+  }, [chat.balance, router]);
   const inMatch = phase.name === "matched" || phase.name === "connected" || phase.name === "peer-reconnecting";
   const busy = phase.name === "searching" || phase.name === "connecting" || inMatch || phase.name === "self-reconnecting";
   const peer = inMatch ? phase.peer : null;
@@ -52,7 +60,24 @@ export function VideoChat({ hasTurn }: { hasTurn: boolean }) {
             ) : (
               <span />
             )}
-            <StatusPill phase={phase} />
+            <div className="flex items-center gap-2">
+              {chat.balance !== null ? <CoinAmount amount={chat.balance} className="rounded-full bg-black/50 px-3 py-1 text-xs backdrop-blur" /> : null}
+              <StatusPill phase={phase} />
+            </div>
+          </div>
+
+          {/* Challenge card + results */}
+          <div className="absolute bottom-3 left-3 right-28 flex flex-col items-start gap-2 sm:right-52">
+            {chat.challengeResult ? <ChallengeResultToast result={chat.challengeResult} onDismiss={chat.dismissResult} /> : null}
+            {chat.challenge && phase.name === "connected" ? (
+              <ChallengePanel
+                key={chat.challenge.view.id + chat.challenge.view.role}
+                view={chat.challenge.view}
+                clockOffset={chat.challenge.clockOffset}
+                onRespond={chat.respondChallenge}
+                onReport={chat.reportChallenge}
+              />
+            ) : null}
           </div>
 
           {/* Local preview */}

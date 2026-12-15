@@ -3,6 +3,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { io, type Socket } from "socket.io-client";
 import type {
+  ChallengeFinalStatus,
+  ChallengeReward,
+  ChallengeView,
   ClientToServerEvents,
   PeerInfo,
   ReportReason,
@@ -26,6 +29,8 @@ export type ChatPhase =
   | { name: "peer-reconnecting"; matchId: string; peer: PeerInfo }
   | { name: "self-reconnecting" }
   | { name: "error"; message: string };
+
+export type ChallengeResult = { id: string; title: string; status: ChallengeFinalStatus; reward: ChallengeReward | null; at: number };
 
 type TokenResponse = { token: string; url: string; iceServers: RTCIceServer[] };
 
@@ -64,6 +69,9 @@ export function useVideoChat() {
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
   const [micOn, setMicOn] = useState(true);
   const [camOn, setCamOn] = useState(true);
+  const [challenge, setChallenge] = useState<{ view: ChallengeView; clockOffset: number } | null>(null);
+  const [challengeResult, setChallengeResult] = useState<ChallengeResult | null>(null);
+  const [balance, setBalance] = useState<number | null>(null);
 
   const socketRef = useRef<ChatSocket | null>(null);
   const pcRef = useRef<RTCPeerConnection | null>(null);
@@ -89,6 +97,7 @@ export function useVideoChat() {
       pc.close();
     }
     setRemoteStream(null);
+    setChallenge(null);
   }, []);
 
   const emitSignal = useCallback((signal: SignalPayload) => {
@@ -248,6 +257,15 @@ export function useVideoChat() {
       socket.on("match:signal", ({ matchId, signal }) => {
         if (matchRef.current?.id === matchId) void handleSignal(signal);
       });
+      socket.on("challenge:state", ({ matchId, view, serverNow }) => {
+        if (matchRef.current?.id !== matchId) return;
+        setChallenge(view ? { view, clockOffset: serverNow - Date.now() } : null);
+      });
+      socket.on("challenge:result", ({ matchId, id, title, status, reward }) => {
+        if (matchRef.current?.id !== matchId) return;
+        setChallengeResult({ id, title, status, reward, at: Date.now() });
+        if (reward) setBalance(reward.balance);
+      });
       socket.on("match:peer-reconnecting", ({ matchId }) => {
         const m = matchRef.current;
         if (m?.id !== matchId) return;
@@ -397,6 +415,30 @@ export function useVideoChat() {
     [closePeer],
   );
 
+  const respondChallenge = useCallback(
+    (accept: boolean) =>
+      new Promise<boolean>((resolve) => {
+        const m = matchRef.current;
+        const id = challenge?.view.id;
+        if (!m || !id || !socketRef.current) return resolve(false);
+        socketRef.current.emit("challenge:respond", { matchId: m.id, id, accept }, (res) => resolve(res.ok));
+      }),
+    [challenge],
+  );
+
+  const reportChallenge = useCallback(
+    (success: boolean) =>
+      new Promise<string | null>((resolve) => {
+        const m = matchRef.current;
+        const id = challenge?.view.id;
+        if (!m || !id || !socketRef.current) return resolve("NO_CHALLENGE");
+        socketRef.current.emit("challenge:report", { matchId: m.id, id, success }, (res) => resolve(res.ok ? null : res.error));
+      }),
+    [challenge],
+  );
+
+  const dismissResult = useCallback(() => setChallengeResult(null), []);
+
   const toggleMic = useCallback(() => {
     const track = localRef.current?.getAudioTracks()[0];
     if (!track) return;
@@ -425,5 +467,25 @@ export function useVideoChat() {
     };
   }, []);
 
-  return { phase, localStream, remoteStream, micOn, camOn, enableMedia, start, next, stop, report, block, toggleMic, toggleCam };
+  return {
+    phase,
+    localStream,
+    remoteStream,
+    micOn,
+    camOn,
+    challenge,
+    challengeResult,
+    balance,
+    enableMedia,
+    start,
+    next,
+    stop,
+    report,
+    block,
+    toggleMic,
+    toggleCam,
+    respondChallenge,
+    reportChallenge,
+    dismissResult,
+  };
 }

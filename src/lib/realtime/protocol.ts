@@ -25,6 +25,52 @@ export type ReportReason = (typeof REPORT_REASONS)[number];
 
 export type Ack = { ok: true } | { ok: false; error: string };
 
+export type ChallengeRole =
+  /** SHARED: both players. */
+  | "player"
+  /** SECRET: the one who got the mission. */
+  | "assignee"
+  /** SECRET: the partner, asked to confirm after the assignee claims success. */
+  | "verifier";
+
+/** What one player is allowed to see about the current challenge. */
+export type ChallengeView = {
+  id: string;
+  title: string;
+  description: string;
+  kind: "SHARED" | "SECRET";
+  difficulty: "EASY" | "MEDIUM" | "HARD";
+  rewardCoins: number;
+  rewardXp: number;
+  durationSeconds: number;
+  status: "PENDING" | "ACTIVE";
+  role: ChallengeRole;
+  prompt?: string;
+  /** Server timestamps (ms). Use `serverNow` from the event to correct clock skew. */
+  deadline: number;
+  startedAt?: number;
+  endsAt?: number;
+  canReportAt?: number;
+  youAccepted: boolean;
+  partnerAccepted: boolean;
+  youReported: boolean;
+  partnerReported: boolean;
+  /** SECRET: assignee claimed success and is waiting for the partner. */
+  awaitingVerification: boolean;
+  verifyQuestion?: string;
+};
+
+export type ChallengeReward = {
+  coins: number;
+  xp: number;
+  balance: number;
+  level: number;
+  leveledUp: boolean;
+  capped: "daily" | "pair" | null;
+};
+
+export type ChallengeFinalStatus = "COMPLETED" | "DECLINED" | "EXPIRED" | "CANCELLED" | "DISPUTED";
+
 export interface ServerToClientEvents {
   /** You are in the queue. */
   "queue:waiting": (data: { position: number }) => void;
@@ -38,6 +84,9 @@ export interface ServerToClientEvents {
   /** You reconnected into a match that is still alive. */
   "match:resumed": (data: { matchId: string; peer: PeerInfo; initiator: boolean }) => void;
   "match:ended": (data: { matchId: string; reason: MatchEndReason; byYou: boolean }) => void;
+  /** Current challenge for you, or null to hide it. */
+  "challenge:state": (data: { matchId: string; view: ChallengeView | null; serverNow: number }) => void;
+  "challenge:result": (data: { matchId: string; id: string; title: string; status: ChallengeFinalStatus; reward: ChallengeReward | null }) => void;
   /** Fatal for this connection (banned, suspended, signed in elsewhere...). */
   "session:error": (data: { code: SessionErrorCode; message: string }) => void;
 }
@@ -57,4 +106,7 @@ export interface ClientToServerEvents {
     ack: (res: Ack) => void,
   ) => void;
   "match:block": (data: { matchId: string }, ack: (res: Ack) => void) => void;
+  "challenge:respond": (data: { matchId: string; id: string; accept: boolean }, ack: (res: Ack) => void) => void;
+  /** SHARED: "we did it" / "we didn't". SECRET: assignee claims, verifier confirms. */
+  "challenge:report": (data: { matchId: string; id: string; success: boolean }, ack: (res: Ack) => void) => void;
 }

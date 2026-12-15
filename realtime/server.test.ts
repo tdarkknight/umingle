@@ -41,17 +41,22 @@ const connected = (c: Client) => new Promise<void>((resolve, reject) => {
 
 const join = (c: Client) => new Promise<{ ok: boolean; error?: string }>((resolve) => c.emit("queue:join", resolve));
 
-beforeEach(async () => {
-  await resetDatabase();
+async function startServer(extra: Partial<Parameters<typeof createRealtimeServer>[0]> = {}) {
   server = createRealtimeServer({
     db: db as unknown as PrismaClient,
     secret: SECRET,
     corsOrigin: "*",
     reconnectGraceMs: 300,
     connectTimeoutMs: 5_000,
+    ...extra,
   });
   await new Promise<void>((resolve) => server.httpServer.listen(0, resolve));
   url = `http://localhost:${(server.httpServer.address() as AddressInfo).port}`;
+}
+
+beforeEach(async () => {
+  await resetDatabase();
+  await startServer();
 });
 
 afterEach(async () => {
@@ -220,13 +225,140 @@ describe("realtime server", () => {
 
   it("rate limits rapid queue joins", async () => {
     await server.close();
-    server = createRealtimeServer({ db: db as unknown as PrismaClient, secret: SECRET, corsOrigin: "*", joinsPerMinute: 3 });
-    await new Promise<void>((resolve) => server.httpServer.listen(0, resolve));
-    url = `http://localhost:${(server.httpServer.address() as AddressInfo).port}`;
+    await startServer({ joinsPerMinute: 3 });
     const ua = await makeUser("alice");
     const a = client(ua.id);
     await connected(a);
     for (let i = 0; i < 3; i++) expect((await join(a)).ok).toBe(true);
     expect(await join(a)).toEqual({ ok: false, error: "RATE_LIMITED" });
+  });
+});
+
+describe("challenges in a match", () => {
+  async function seedCatalog() {
+    await db.challenge.createMany({
+      data: [
+        { slug: "dont-laugh", title: "Don't Laugh", description: "No laughing", challengeType: "SHARED", difficulty: "EASY", rewardCoins: 15, rewardXp: 20, durationSeconds: 1 },
+        { slug: "secret-say-word", title: "Say the Word", description: "Get them to say it", challengeType: "SECRET", difficulty: "MEDIUM", rewardCoins: 45, rewardXp: 55, durationSeconds: 1 },
+      ],
+    });
+  }
+
+  async function activePair() {
+    const [ua, ub] = [await makeUser("alice"), await makeUser("bob")];
+    const a = client(ua.id);
+    const b = client(ub.id);
+    await Promise.all([connected(a), connected(b)]);
+    const found = once(a, "match:found");
+    await join(a);
+    await join(b);
+    const { matchId } = await found;
+    a.emit("match:connected", { matchId });
+    b.emit("match:connected", { matchId });
+    return { ua, ub, a, b, matchId };
+  }
+
+  const nextView = (c: Client) =>
+    new Promise<NonNullable<Parameters<ServerToClientEvents["challenge:state"]>[0]["view"]>>((resolve) => {
+      const h = (d: Parameters<ServerToClientEvents["challenge:state"]>[0]) => {
+        if (d.view) {
+          c.off("challenge:state", h);
+          resolve(d.view);
+        }
+      };
+      c.on("challenge:state", h);
+    });
+
+  const call = <T,>(fn: (cb: (r: T) => void) => void) => new Promise<T>((resolve) => fn(resolve));
+
+  it("runs a shared challenge end to end and pays both players exactly once", async () => {
+    await server.close();
+    await startServer({ challenges: { firstOfferDelayMs: 10, nextOfferDelayMs: 60_000, rand: () => 0 } });
+    await seedCatalog();
+    const { ua, ub, a, b, matchId } = await activePair();
+
+    const [va, vb] = await Promise.all([nextView(a), nextView(b)]);
+    expect(va).toMatchObject({ title: "Don't Laugh", status: "PENDING", role: "player", kind: "SHARED" });
+    expect(vb.id).toBe(va.id);
+
+    // Reporting before it starts is refused.
+    expect(await call((cb) => a.emit("challenge:report", { matchId, id: va.id, success: true }, cb))).toEqual({ ok: false, error: "NOT_ACTIVE" });
+
+    const started = nextView(a);
+    expect(await call((cb) => a.emit("challenge:respond", { matchId, id: va.id, accept: true }, cb))).toEqual({ ok: true });
+    await call((cb) => b.emit("challenge:respond", { matchId, id: va.id, accept: true }, cb));
+    expect((await started).status).toBeDefined();
+    await expect.poll(async () => (await db.matchChallenge.findUniqueOrThrow({ where: { id: va.id } })).status).toBe("ACTIVE");
+
+    // Too early, then fine after half the duration.
+    expect(await call((cb) => a.emit("challenge:report", { matchId, id: va.id, success: true }, cb))).toEqual({ ok: false, error: "TOO_EARLY" });
+    await new Promise((r) => setTimeout(r, 550));
+    const resultA = once(a, "challenge:result");
+    const resultB = once(b, "challenge:result");
+    expect(await call((cb) => a.emit("challenge:report", { matchId, id: va.id, success: true }, cb))).toEqual({ ok: true });
+    expect(await call((cb) => b.emit("challenge:report", { matchId, id: va.id, success: true }, cb))).toEqual({ ok: true });
+    const [ra, rb] = await Promise.all([resultA, resultB]);
+    expect(ra).toMatchObject({ status: "COMPLETED", reward: { coins: 15, xp: 20, balance: 15 } });
+    expect(rb).toMatchObject({ status: "COMPLETED", reward: { coins: 15 } });
+
+    // A duplicate report can't pay again.
+    expect((await call((cb: (r: { ok: boolean }) => void) => a.emit("challenge:report", { matchId, id: va.id, success: true }, cb))).ok).toBe(false);
+    for (const u of [ua, ub]) {
+      expect(await db.user.findUniqueOrThrow({ where: { id: u.id } })).toMatchObject({ coinBalance: 15, xp: 20, totalChallengesCompleted: 1 });
+    }
+    expect(await db.coinTransaction.count()).toBe(2);
+  });
+
+  it("keeps secret missions secret and needs the partner to confirm", async () => {
+    await server.close();
+    // rand 0.99 -> first pick SHARED; we decline it, then the SECRET one comes with assignee users[1]=bob.
+    await startServer({ challenges: { firstOfferDelayMs: 10, nextOfferDelayMs: 20, rand: () => 0.99 } });
+    await seedCatalog();
+    const { ub, a, b, matchId } = await activePair();
+
+    const first = await nextView(a);
+    let bSawSecret = false;
+    const secretView = nextView(b);
+    a.on("challenge:state", (d) => {
+      if (d.view?.kind === "SECRET" && d.view.role !== "verifier") bSawSecret = true;
+    });
+    await call((cb) => a.emit("challenge:respond", { matchId, id: first.id, accept: false }, cb));
+
+    let vb = await secretView;
+    while (vb.kind !== "SECRET") vb = await nextView(b);
+    expect(vb).toMatchObject({ role: "assignee", title: "Say the Word" });
+    expect(vb.prompt).toMatch(/The word is/);
+
+    // Partner can't accept it.
+    expect(await call((cb) => a.emit("challenge:respond", { matchId, id: vb.id, accept: true }, cb))).toEqual({ ok: false, error: "NOT_YOUR_TURN" });
+    await call((cb) => b.emit("challenge:respond", { matchId, id: vb.id, accept: true }, cb));
+    await new Promise((r) => setTimeout(r, 1050));
+
+    const verify = nextView(a);
+    expect(await call((cb) => b.emit("challenge:report", { matchId, id: vb.id, success: true }, cb))).toEqual({ ok: true });
+    const va = await verify;
+    expect(va).toMatchObject({ role: "verifier", awaitingVerification: true });
+    expect(va.verifyQuestion).toMatch(/get you to say/);
+    expect(bSawSecret).toBe(false);
+
+    const resultB = once(b, "challenge:result");
+    const resultA = once(a, "challenge:result");
+    await call((cb) => a.emit("challenge:report", { matchId, id: vb.id, success: true }, cb));
+    expect(await resultB).toMatchObject({ status: "COMPLETED", reward: { coins: 45, xp: 55 } });
+    expect(await resultA).toMatchObject({ status: "COMPLETED", reward: null });
+    expect((await db.user.findUniqueOrThrow({ where: { id: ub.id } })).coinBalance).toBe(45);
+  });
+
+  it("cancels the running challenge without rewards when the match ends", async () => {
+    await server.close();
+    await startServer({ challenges: { firstOfferDelayMs: 10, rand: () => 0 } });
+    await seedCatalog();
+    const { a, b, matchId } = await activePair();
+    const v = await nextView(a);
+    await call((cb) => a.emit("challenge:respond", { matchId, id: v.id, accept: true }, cb));
+    await call((cb) => b.emit("challenge:respond", { matchId, id: v.id, accept: true }, cb));
+    await call((cb) => a.emit("match:leave", { matchId, requeue: false }, cb));
+    await expect.poll(async () => (await db.matchChallenge.findUniqueOrThrow({ where: { id: v.id } })).status).toBe("CANCELLED");
+    expect(await db.coinTransaction.count()).toBe(0);
   });
 });

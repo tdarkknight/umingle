@@ -7,6 +7,7 @@ import { createServer, type Server as HttpServer } from "node:http";
 import { Server, type Socket } from "socket.io";
 import type { PrismaClient } from "../src/generated/prisma/client";
 import { verifyRealtimeToken } from "../src/lib/realtime/token";
+import { createChallengeCoordinator, type ChallengeOptions } from "./challenges";
 import { MatchQueue, REPEAT_MATCH_COOLDOWN_MS, type QueueEntry } from "../src/lib/realtime/matchmaking";
 import {
   REPORT_REASONS,
@@ -46,6 +47,7 @@ export type RealtimeOptions = {
   /** queue:join calls allowed per user per minute. */
   joinsPerMinute?: number;
   log?: (msg: string, extra?: Record<string, unknown>) => void;
+  challenges?: ChallengeOptions;
 };
 
 const MAX_SDP_LENGTH = 20_000;
@@ -75,6 +77,14 @@ export function createRealtimeServer(opts: RealtimeOptions, httpServer: HttpServ
   const matches = new Map<string, LiveMatch>(); // matchId -> match
   const userMatch = new Map<string, string>(); // userId -> matchId
   const joinLog = new Map<string, number[]>(); // userId -> timestamps
+  const challenges = createChallengeCoordinator(
+    db,
+    (userId, event, data) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (sockets.get(userId) as any)?.emit(event, data);
+    },
+    { log, ...opts.challenges },
+  );
 
   // ── Auth ───────────────────────────────────────────────────
   io.use(async (socket, next) => {
@@ -221,6 +231,7 @@ export function createRealtimeServer(opts: RealtimeOptions, httpServer: HttpServ
       if (userMatch.get(u.id) === match.id) userMatch.delete(u.id);
     }
     matches.delete(match.id);
+    await challenges.stop(match.id);
 
     for (const u of match.users) {
       const byYou = u.id === endedById;
@@ -243,6 +254,7 @@ export function createRealtimeServer(opts: RealtimeOptions, httpServer: HttpServ
     if (match.active || match.connected.size < 2) return;
     match.active = true;
     clearTimeout(match.connectTimer);
+    challenges.start(match.id, [match.users[0].id, match.users[1].id]);
     try {
       await db.$transaction([
         db.match.update({ where: { id: match.id }, data: { status: "ACTIVE", connectedAt: new Date() } }),
@@ -304,6 +316,7 @@ export function createRealtimeServer(opts: RealtimeOptions, httpServer: HttpServ
       // The returning user always restarts negotiation with a fresh offer.
       socket.emit("match:resumed", { matchId: live.id, peer: info(peer), initiator: true });
       sockets.get(peer.id)?.emit("match:peer-resumed", { matchId: live.id, initiator: false });
+      challenges.resync(live.id, user.id);
     }
 
     socket.on("queue:join", async (ack) => {
@@ -384,6 +397,30 @@ export function createRealtimeServer(opts: RealtimeOptions, httpServer: HttpServ
       reply({ ok: true });
     });
 
+    socket.on("challenge:respond", async (data, ack) => {
+      const reply = safeAck(ack);
+      const match = currentMatch(user.id, data?.matchId);
+      if (!match || !match.active) return reply({ ok: false, error: "NO_MATCH" });
+      try {
+        reply(await challenges.respond(match.id, user.id, data.id, data.accept));
+      } catch (err) {
+        log("challenge respond failed", { err: String(err) });
+        reply({ ok: false, error: "SERVER_ERROR" });
+      }
+    });
+
+    socket.on("challenge:report", async (data, ack) => {
+      const reply = safeAck(ack);
+      const match = currentMatch(user.id, data?.matchId);
+      if (!match || !match.active) return reply({ ok: false, error: "NO_MATCH" });
+      try {
+        reply(await challenges.report(match.id, user.id, data.id, data.success));
+      } catch (err) {
+        log("challenge report failed", { err: String(err) });
+        reply({ ok: false, error: "SERVER_ERROR" });
+      }
+    });
+
     socket.on("disconnect", () => {
       if (sockets.get(user.id) !== socket) return; // replaced by a newer connection
       sockets.delete(user.id);
@@ -407,6 +444,7 @@ export function createRealtimeServer(opts: RealtimeOptions, httpServer: HttpServ
     /** For tests and health checks. */
     stats: () => ({ queued: queue.size, liveMatches: matches.size, sockets: sockets.size }),
     async close() {
+      challenges.stopAll();
       for (const m of matches.values()) {
         clearTimeout(m.connectTimer);
         for (const t of m.graceTimers.values()) clearTimeout(t);

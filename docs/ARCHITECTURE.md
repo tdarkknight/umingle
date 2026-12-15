@@ -1,6 +1,6 @@
 # UMingle architecture
 
-Status: Phases 1 (Foundation) and 2 (Video chat) implemented. Later phases are planned below and are **not built yet**.
+Status: Phases 1 (Foundation), 2 (Video chat) and 3 (Challenges) implemented. Later phases are planned below and are **not built yet**.
 
 ## 1. System overview
 
@@ -125,7 +125,7 @@ All tables exist from the first migration so later phases only add code, not ris
 |---|---|---|
 | **1. Foundation** ✅ | stack, schema + migrations, seed, auth (email, Google, reset, logout), invite-only beta, 18+ gate, profiles + privacy, design system, landing, dashboard, tests | build, lint, typecheck and tests pass; register → dashboard → settings → logout → login works in a real browser |
 | **2. Video chat** ✅ | realtime server, signed token auth on socket, queue, pairing with block + repeat-match + cooldown rules, WebRTC P2P with TURN, camera/mic permission UX, skip, disconnect, reconnect, match lifecycle rows | two browsers can match, see each other, skip and rematch; blocked users never pair |
-| 3. Challenges | challenge selection per match, shared + secret flows, both-sides accept, timers, completion confirmation from both users plus server checks (min match duration, timer elapsed), idempotent reward, disputes | a completed challenge pays exactly once even with retries |
+| **3. Challenges** ✅ | challenge selection per match, shared + secret flows, both-sides accept, timers, completion confirmation from both users plus server checks (min match duration, timer elapsed), idempotent reward, disputes | a completed challenge pays exactly once even with retries |
 | 4. Gamification | wallet + history page, XP/levels, daily missions (UTC reset), streaks, daily/weekly/all-time leaderboards, daily earning caps | caps and idempotency covered by tests |
 | 5. Marketplace | shop, purchase (ledger debit in a transaction), inventory, equip, profile cosmetics | can't buy without balance, can't buy twice |
 | 6. Safety & launch | report flow (ends match), block, moderator queue + suspend/ban, abuse heuristics (alt farming), Redis limits, load test, mobile polish, deploy | moderation and age assurance in place before opening beyond invites |
@@ -151,3 +151,15 @@ All tables exist from the first migration so later phases only add code, not ris
 6. Next/Stop/Report/Block end the match (ENDED, or ABORTED if video never connected). The reported user only sees a normal "partner left".
 7. If someone's connection drops, their partner sees "reconnecting" for 10 s; if they come back, the returning user sends a fresh offer. Otherwise the match ends with DISCONNECT.
 8. Opening a second tab replaces the first connection (one socket per user).
+
+## 8. Challenges and rewards (Phase 3)
+
+- `realtime/challenges.ts` runs one challenge at a time per live match (first ~4 s after video connects, then ~8 s after each result, max 5 per match), alternating shared and secret.
+- The rules live in the pure state machine `src/lib/challenges/state.ts`:
+  - SHARED: both accept within 25 s, then both report. Both "did it" = COMPLETED, both "didn't" = CANCELLED, disagreement = DISPUTED (no reward).
+  - SECRET: only the assignee sees and accepts it. When they claim success the partner is told what the mission was and must confirm. "No" = DISPUTED.
+  - Nobody can report before half the timer (secret: 10 s); unresolved challenges EXPIRE 45 s after the timer.
+  - Ending the match CANCELS a running challenge.
+- Settling is a single DB transaction: a conditional `UPDATE ... WHERE status IN (PENDING, ACTIVE)` so only one path can settle, then `payChallengeReward` for each winner.
+- `src/server/economy/ledger.ts` is the only code that changes coins/XP: locks the user row (`FOR UPDATE`), checks the idempotency key, writes `coin_transactions` + `xp_events`, updates the cached balance/XP/level.
+- Anti-farming: daily challenge coin cap (600), per-pair daily cap (3 rewarded challenges), plus the matchmaking repeat cooldown.

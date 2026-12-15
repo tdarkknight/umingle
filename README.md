@@ -2,8 +2,8 @@
 
 Gamified random video chat: meet people, complete challenges together, earn coins and XP, unlock cosmetics.
 
-> **Status: private beta, Phase 2 of 6.** Accounts, profiles, the dashboard, the landing page and random 1:1 video chat work.
-> Challenges, rewards, the shop and moderator tools are **not built yet** (see the roadmap).
+> **Status: private beta, Phase 3 of 6.** Accounts, profiles, the dashboard, random 1:1 video chat and in-chat challenges with coin/XP rewards work.
+> Daily missions, leaderboards, the shop and moderator tools are **not built yet** (see the roadmap).
 > Not ready for public launch: live moderation and real age verification are required first.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the architecture, schema, external services and milestones.
@@ -75,11 +75,13 @@ See [.env.example](.env.example).
 | Random video chat | ✅ matchmaking queue, P2P WebRTC, Next/Stop, mic/camera toggles, reconnect grace period, connect timeout, one tab per user |
 | Matching rules | ✅ no blocked pairs, 10-minute repeat-match cooldown, suspended/ineligible users refused, join rate limit |
 | Report + block during a chat | ✅ ends the chat, saves the report, auto-blocks. **Moderator review screen comes in Phase 6** |
+| Challenges | ✅ shared + secret challenges offered during live matches; accept/skip, timers, results verified by both people (secret missions are confirmed by the partner), rewards paid once through the ledger |
+| Coin/XP rewards | ✅ immutable ledger, idempotent, per-user row locks; caps: 600 challenge coins/day and 3 rewarded challenges per pair per day |
 | TURN relay | ⚠️ needs a TURN provider in production; without it a share of users can't connect |
 | Matchmaking scale | ⚠️ single realtime instance (in-memory queue). Redis needed to run more than one |
 | Rate limiting | ✅ in-memory, single instance only. Move to Redis before running several instances |
-| Challenges, coins, missions, leaderboards, shop, moderator tools | ⏳ Phases 3–6 (tables already exist) |
+| Wallet history, daily missions, streaks, leaderboards, shop, moderator tools | ⏳ Phases 4–6 (tables already exist) |
 
 ## Testing
 
-`npm test` runs pure logic tests (levels, age rules, validation, rate limit, matchmaking rules, realtime tokens) and integration tests against a real Postgres database: registration, invite races, duplicate accounts, login, password reset, Google linking, onboarding, profile updates, and the realtime server driven by real Socket.IO clients (auth refusals, pairing, signaling isolation, Next, report/block, blocked pairs, reconnect grace, second tab, rate limit). The test database is migrated automatically and wiped between tests.
+`npm test` runs pure logic tests (levels, age rules, validation, rate limit, matchmaking rules, realtime tokens) and integration tests against a real Postgres database: registration, invite races, duplicate accounts, login, password reset, Google linking, onboarding, profile updates, and the realtime server driven by real Socket.IO clients (auth refusals, pairing, signaling isolation, Next, report/block, blocked pairs, reconnect grace, second tab, rate limit, full shared and secret challenge runs, rewards paid exactly once), plus the challenge state machine and the coin ledger (idempotency under concurrency, caps). The test database is migrated automatically and wiped between tests.
