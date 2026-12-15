@@ -3,6 +3,7 @@ import { requireUser, isSuspended } from "@/server/auth/current-user";
 import { realtimeConfig } from "@/server/env";
 import { Card } from "@/components/ui/card";
 import { VideoChat } from "@/components/chat/video-chat";
+import { getEquipped } from "@/server/services/my-cosmetics";
 
 export const metadata: Metadata = { title: "Match" };
 
@@ -27,9 +28,10 @@ export default async function ChatPage() {
       </Card>
     );
   }
+  const equipped = await getEquipped(user.id);
   return (
     <div className="mx-auto max-w-5xl">
-      <VideoChat hasTurn={config.hasTurn} />
+      <VideoChat hasTurn={config.hasTurn} chatBackground={equipped.chatBackground ?? null} effect={equipped.effect ?? null} />
     </div>
   );
 }

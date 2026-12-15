@@ -7,6 +7,7 @@ import { createServer, type Server as HttpServer } from "node:http";
 import { Server, type Socket } from "socket.io";
 import type { PrismaClient } from "../src/generated/prisma/client";
 import { verifyRealtimeToken } from "../src/lib/realtime/token";
+import { equippedFor } from "../src/server/services/shop";
 import { createChallengeCoordinator, type ChallengeOptions } from "./challenges";
 import { checkAchievements, recordMatchParticipation, refreshMissions } from "../src/server/progression/missions";
 import { MatchQueue, REPEAT_MATCH_COOLDOWN_MS, type QueueEntry } from "../src/lib/realtime/matchmaking";
@@ -16,12 +17,13 @@ import {
   type ClientToServerEvents,
   type MatchEndReason,
   type PeerInfo,
+  type PeerCosmetics,
   type ServerToClientEvents,
   type SessionErrorCode,
   type SignalPayload,
 } from "../src/lib/realtime/protocol";
 
-type SocketUser = { id: string; username: string; level: number };
+type SocketUser = { id: string; username: string; level: number; cosmetics: PeerCosmetics };
 type SocketData = { user: SocketUser };
 type IO = Server<ClientToServerEvents, ServerToClientEvents, Record<string, never>, SocketData>;
 type ClientSocket = Socket<ClientToServerEvents, ServerToClientEvents, Record<string, never>, SocketData>;
@@ -143,12 +145,14 @@ export function createRealtimeServer(opts: RealtimeOptions, httpServer: HttpServ
     if (user.accountStatus === "SUSPENDED" && (!user.suspendedUntil || user.suspendedUntil > new Date())) {
       return { ok: false, code: "SUSPENDED" };
     }
-    return { ok: true, user: { id: user.id, username: user.username, level: user.level } };
+    const equipped = (await equippedFor(db, [user.id])).get(user.id);
+    const cosmetics: PeerCosmetics = { avatar: equipped?.avatar ?? null, frame: equipped?.frame ?? null, nameEffect: equipped?.nameEffect ?? null };
+    return { ok: true, user: { id: user.id, username: user.username, level: user.level, cosmetics } };
   }
 
   // ── Helpers ────────────────────────────────────────────────
   const peerOf = (m: LiveMatch, userId: string) => (m.users[0].id === userId ? m.users[1] : m.users[0]);
-  const info = (u: SocketUser): PeerInfo => ({ username: u.username, level: u.level });
+  const info = (u: SocketUser): PeerInfo => ({ username: u.username, level: u.level, cosmetics: u.cosmetics });
   const currentMatch = (userId: string, matchId: unknown) => {
     if (typeof matchId !== "string") return null;
     const id = userMatch.get(userId);

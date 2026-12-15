@@ -3,7 +3,9 @@
  * Video never goes through the server: only signaling (SDP + ICE) does.
  */
 
-export type PeerInfo = { username: string; level: number };
+/** Cosmetics shown to a match partner (equipped at connect time). */
+export type PeerCosmetics = { avatar: string | null; frame: string | null; nameEffect: string | null };
+export type PeerInfo = { username: string; level: number; cosmetics: PeerCosmetics };
 
 export type MatchEndReason = "SKIP" | "DISCONNECT" | "REPORT" | "TIMEOUT" | "ERROR";
 

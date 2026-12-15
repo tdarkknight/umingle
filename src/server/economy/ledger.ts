@@ -173,3 +173,38 @@ export async function payChallengeReward(
   const r = await grantInTx(tx, { ...base, coins, xp: opts.xp }, { totalChallengesCompleted: { increment: 1 } });
   return { ...r, capped: coins < opts.coins ? "daily" : null };
 }
+
+export class InsufficientFundsError extends Error {
+  constructor(public readonly balance: number, public readonly price: number) {
+    super("Insufficient coins");
+  }
+}
+
+/**
+ * Debits coins inside an existing transaction. Locks the user row, refuses to
+ * go below zero, idempotent by key. Returns the new balance.
+ */
+export async function spendInTx(
+  tx: Tx,
+  input: { userId: string; amount: number; type: CoinTransactionType; referenceId: string; idempotencyKey: string },
+): Promise<{ applied: boolean; balance: number }> {
+  if (!Number.isInteger(input.amount) || input.amount < 0) throw new RangeError("amount must be a non-negative integer");
+  const user = await lockUser(tx, input.userId);
+  const existing = await tx.coinTransaction.findUnique({ where: { idempotencyKey: input.idempotencyKey }, select: { id: true } });
+  if (existing) return { applied: false, balance: user.coin_balance };
+  if (input.amount === 0) return { applied: true, balance: user.coin_balance };
+  if (user.coin_balance < input.amount) throw new InsufficientFundsError(user.coin_balance, input.amount);
+  const balance = user.coin_balance - input.amount;
+  await tx.coinTransaction.create({
+    data: {
+      userId: input.userId,
+      amount: -input.amount,
+      balanceAfter: balance,
+      transactionType: input.type,
+      referenceId: input.referenceId,
+      idempotencyKey: input.idempotencyKey,
+    },
+  });
+  await tx.user.update({ where: { id: input.userId }, data: { coinBalance: balance } });
+  return { applied: true, balance };
+}

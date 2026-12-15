@@ -6,7 +6,9 @@ import { AlertTriangle, Ban, Camera, CameraOff, Flag, Loader2, Mic, MicOff, Sear
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Alert } from "@/components/ui/alert";
-import { UserAvatar } from "@/components/ui/user-avatar";
+import { UserAvatar, Username } from "@/components/ui/user-avatar";
+import { CHAT_BACKGROUNDS } from "@/lib/cosmetics";
+import { ConfettiBurst } from "./confetti";
 import { cn } from "@/lib/utils";
 import { useVideoChat, type ChatPhase, type MediaErrorKind } from "./use-video-chat";
 import { VideoTile } from "./video-tile";
@@ -26,7 +28,7 @@ const MEDIA_ERRORS: Record<MediaErrorKind, { title: string; body: string }> = {
   unknown: { title: "Couldn't start your camera", body: "Something went wrong opening your camera. Please try again." },
 };
 
-export function VideoChat({ hasTurn }: { hasTurn: boolean }) {
+export function VideoChat({ hasTurn, chatBackground, effect }: { hasTurn: boolean; chatBackground?: string | null; effect?: string | null }) {
   const chat = useVideoChat();
   const { phase } = chat;
   const [reportOpen, setReportOpen] = useState(false);
@@ -41,7 +43,7 @@ export function VideoChat({ hasTurn }: { hasTurn: boolean }) {
 
   return (
     <div className="space-y-4">
-      <div className="relative overflow-hidden rounded-card border border-border bg-black">
+      <div className={cn("relative overflow-hidden rounded-card border border-border", (chatBackground && CHAT_BACKGROUNDS[chatBackground]) || "bg-black")}>
         <div className="relative aspect-[3/4] w-full sm:aspect-video">
           {/* Remote video */}
           <VideoTile stream={chat.remoteStream} label={peer ? `${peer.username}'s video` : "Partner video"} className={cn(!chat.remoteStream && "opacity-0")} />
@@ -53,8 +55,8 @@ export function VideoChat({ hasTurn }: { hasTurn: boolean }) {
           <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-2 bg-gradient-to-b from-black/60 to-transparent p-3">
             {peer ? (
               <div className="flex items-center gap-2 rounded-full bg-black/50 py-1 pl-1 pr-3 backdrop-blur">
-                <UserAvatar username={peer.username} size={28} />
-                <span className="text-sm font-semibold">{peer.username}</span>
+                <UserAvatar username={peer.username} size={28} avatar={peer.cosmetics.avatar} frame={peer.cosmetics.frame} />
+                <Username name={peer.username} effect={peer.cosmetics.nameEffect} className="text-sm font-semibold" />
                 <Badge variant="primary">Lv {peer.level}</Badge>
               </div>
             ) : (
@@ -65,6 +67,11 @@ export function VideoChat({ hasTurn }: { hasTurn: boolean }) {
               <StatusPill phase={phase} />
             </div>
           </div>
+
+          {/* Confetti Burst cosmetic: plays over the whole video on a completed challenge */}
+          {chat.challengeResult?.status === "COMPLETED" && effect === "fx-confetti" ? (
+            <ConfettiBurst seed={chat.challengeResult.title.length * 31 + (chat.challengeResult.reward?.xp ?? 7)} />
+          ) : null}
 
           {/* Challenge card + results */}
           <div className="absolute bottom-3 left-3 right-28 flex flex-col items-start gap-2 sm:right-52">

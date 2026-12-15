@@ -85,6 +85,11 @@ describe("realtime server", () => {
 
   it("pairs two users, relays signals only to the partner, and activates the match", async () => {
     const [ua, ub] = [await makeUser("alice"), await makeUser("bob")];
+    // Bob has an equipped avatar: his partner should see it.
+    const fox = await db.cosmeticItem.create({
+      data: { slug: "avatar-fox", name: "Fox", description: "d", category: "AVATAR", rarity: "COMMON", price: 0, assetUrl: "/x.svg" },
+    });
+    await db.userInventory.create({ data: { userId: ub.id, cosmeticItemId: fox.id, equippedAt: new Date() } });
     const a = client(ua.id);
     const b = client(ub.id);
     await Promise.all([connected(a), connected(b)]);
@@ -100,7 +105,9 @@ describe("realtime server", () => {
     expect(fa.matchId).toBe(fb.matchId);
     expect(fa.initiator).toBe(true);
     expect(fb.initiator).toBe(false);
-    expect(fa.peer).toEqual({ username: "bob", level: 1 }); // no email or ids leak
+    // No email or ids leak; only public cosmetics.
+    expect(fa.peer).toEqual({ username: "bob", level: 1, cosmetics: { avatar: "avatar-fox", frame: null, nameEffect: null } });
+    expect(fb.peer).toEqual({ username: "alice", level: 1, cosmetics: { avatar: null, frame: null, nameEffect: null } });
 
     const got = once(b, "match:signal");
     a.emit("match:signal", { matchId: fa.matchId, signal: { type: "offer", sdp: "v=0 fake" } });

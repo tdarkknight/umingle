@@ -127,7 +127,7 @@ All tables exist from the first migration so later phases only add code, not ris
 | **2. Video chat** ✅ | realtime server, signed token auth on socket, queue, pairing with block + repeat-match + cooldown rules, WebRTC P2P with TURN, camera/mic permission UX, skip, disconnect, reconnect, match lifecycle rows | two browsers can match, see each other, skip and rematch; blocked users never pair |
 | **3. Challenges** ✅ | challenge selection per match, shared + secret flows, both-sides accept, timers, completion confirmation from both users plus server checks (min match duration, timer elapsed), idempotent reward, disputes | a completed challenge pays exactly once even with retries |
 | **4. Gamification** ✅ | wallet + history page, XP/levels, daily missions (UTC reset), streaks, daily/weekly/all-time leaderboards, daily earning caps | caps and idempotency covered by tests |
-| 5. Marketplace | shop, purchase (ledger debit in a transaction), inventory, equip, profile cosmetics | can't buy without balance, can't buy twice |
+| **5. Marketplace** ✅ | shop, purchase (ledger debit in a transaction), inventory, equip, profile cosmetics | can't buy without balance, can't buy twice |
 | 6. Safety & launch | report flow (ends match), block, moderator queue + suspend/ban, abuse heuristics (alt farming), Redis limits, load test, mobile polish, deploy | moderation and age assurance in place before opening beyond invites |
 
 ## 6. Safety rules built into the plan

@@ -2,8 +2,8 @@
 
 Gamified random video chat: meet people, complete challenges together, earn coins and XP, unlock cosmetics.
 
-> **Status: private beta, Phase 4 of 6.** Accounts, profiles, random 1:1 video chat, in-chat challenges, coins/XP, daily missions, streaks, badges, wallet and leaderboards work.
-> The cosmetic shop and moderator tools are **not built yet** (see the roadmap).
+> **Status: private beta, Phase 5 of 6.** Accounts, profiles, random 1:1 video chat, in-chat challenges, coins/XP, daily missions, streaks, badges, wallet, leaderboards and the cosmetic shop work.
+> Moderator tools are **not built yet** (see the roadmap).
 > Not ready for public launch: live moderation and real age verification are required first.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the architecture, schema, external services and milestones.
@@ -83,8 +83,9 @@ See [.env.example](.env.example).
 | TURN relay | ⚠️ needs a TURN provider in production; without it a share of users can't connect |
 | Matchmaking scale | ⚠️ single realtime instance (in-memory queue). Redis needed to run more than one |
 | Rate limiting | ✅ in-memory, single instance only. Move to Redis before running several instances |
-| Shop, inventory, moderator tools | ⏳ Phases 5–6 (tables already exist) |
+| Cosmetic shop + inventory | ✅ 13 seeded cosmetics (frames, avatars, name effects, chat backgrounds, profile theme, confetti effect). Purchases debit the ledger in one transaction with the user row locked; can't overdraw, can't buy twice. Equip one per slot (badges stack). Cosmetics show in the nav, on profiles and to your match partner. Cosmetic only, no gameplay advantage. Visuals are CSS/emoji placeholders, not commissioned art |
+| Moderator tools | ⏳ Phase 6 (tables already exist) |
 
 ## Testing
 
-`npm test` runs pure logic tests (levels, age rules, validation, rate limit, matchmaking rules, realtime tokens) and integration tests against a real Postgres database: registration, invite races, duplicate accounts, login, password reset, Google linking, onboarding, profile updates, and the realtime server driven by real Socket.IO clients (auth refusals, pairing, signaling isolation, Next, report/block, blocked pairs, reconnect grace, second tab, rate limit, full shared and secret challenge runs, rewards paid exactly once), plus the challenge state machine and the coin ledger (idempotency under concurrency, caps). The test database is migrated automatically and wiped between tests.
+`npm test` runs pure logic tests (levels, age rules, validation, rate limit, matchmaking rules, realtime tokens) and integration tests against a real Postgres database: registration, invite races, duplicate accounts, login, password reset, Google linking, onboarding, profile updates, and the realtime server driven by real Socket.IO clients (auth refusals, pairing, signaling isolation, Next, report/block, blocked pairs, reconnect grace, second tab, rate limit, full shared and secret challenge runs, rewards paid exactly once), plus the challenge state machine, the coin ledger (idempotency under concurrency, caps) and the shop (insufficient funds, concurrent double purchase, no overdraw under parallel purchases, one equipped item per slot). The test database is migrated automatically and wiped between tests.
