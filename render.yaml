@@ -34,6 +34,9 @@ services:
       # Open testing: one-click guest access (no sign-up). Set to "false" to require accounts.
       - key: GUEST_MODE
         value: "true"
+      # Same two people may rematch right away while there are few testers. Remove for launch (default 600).
+      - key: REPEAT_MATCH_COOLDOWN_SECONDS
+        value: "0"
       # You choose this in the dashboard: the code people type to sign up.
       - key: BOOTSTRAP_INVITE_CODE
         sync: false

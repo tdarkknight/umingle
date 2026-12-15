@@ -61,3 +61,24 @@ describe("MatchQueue", () => {
     expect(q.has("a")).toBe(false);
   });
 });
+
+describe("cooldownFromEnv", () => {
+  it("defaults to 10 minutes, accepts 0 to disable, rejects junk", async () => {
+    const { cooldownFromEnv, REPEAT_MATCH_COOLDOWN_MS } = await import("./matchmaking");
+    expect(cooldownFromEnv(undefined)).toBe(REPEAT_MATCH_COOLDOWN_MS);
+    expect(cooldownFromEnv("")).toBe(REPEAT_MATCH_COOLDOWN_MS);
+    expect(cooldownFromEnv("0")).toBe(0);
+    expect(cooldownFromEnv("30")).toBe(30_000);
+    expect(() => cooldownFromEnv("-1")).toThrow();
+    expect(() => cooldownFromEnv("soon")).toThrow();
+  });
+
+  it("with cooldown 0 the same pair can rematch immediately", async () => {
+    const { canPair } = await import("./matchmaking");
+    const now = Date.now();
+    const a = { userId: "a", blocked: new Set<string>(), recentPartners: new Map([["b", now]]), joinedAt: now };
+    const b = { userId: "b", blocked: new Set<string>(), recentPartners: new Map([["a", now]]), joinedAt: now };
+    expect(canPair(a as never, b as never, now, 0)).toBe(true);
+    expect(canPair(a as never, b as never, now)).toBe(false);
+  });
+});
