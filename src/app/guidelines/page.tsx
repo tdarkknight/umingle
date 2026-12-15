@@ -26,7 +26,7 @@ export default function GuidelinesPage() {
         </p>
         <ol className="mt-8 space-y-4">
           {rules.map(([title, body], i) => (
-            <li key={title} className="flex gap-4 rounded-card border border-border bg-surface p-5">
+            <li key={title} className="flex gap-4 rounded-card border border-white/[0.08] bg-white/[0.03] backdrop-blur p-5">
               <span className="grid size-8 shrink-0 place-items-center rounded-full bg-primary/15 text-sm font-bold text-violet-300">{i + 1}</span>
               <div>
                 <h2 className="font-semibold">{title}</h2>

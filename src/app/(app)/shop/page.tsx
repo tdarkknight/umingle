@@ -35,31 +35,31 @@ export default async function ShopPage({ searchParams }: PageProps<"/shop">) {
         <div className="flex items-center gap-3 text-sm">
           <span className="text-muted">Your balance</span>
           <CoinAmount amount={user.coinBalance} className="text-lg" />
-          <Link href="/inventory" className="rounded-lg border border-border px-3 py-1.5 hover:bg-surface-2">
+          <Link href="/inventory" className="rounded-lg border border-white/[0.08] px-3 py-1.5 hover:bg-white/[0.05]">
             Inventory
           </Link>
         </div>
       </div>
 
       <nav className="flex flex-wrap gap-2" aria-label="Categories">
-        <Link href="/shop" className={cn("rounded-full border px-3 py-1 text-sm", !active ? "border-primary bg-primary/15" : "border-border text-muted hover:text-fg")}>
+        <Link href="/shop" className={cn("rounded-full border px-3 py-1 text-sm", !active ? "border-primary bg-primary/15" : "border-white/[0.08] text-muted hover:text-fg")}>
           All
         </Link>
         {categories.map((c) => (
-          <Link key={c} href={`/shop?category=${c}`} className={cn("rounded-full border px-3 py-1 text-sm", active === c ? "border-primary bg-primary/15" : "border-border text-muted hover:text-fg")}>
+          <Link key={c} href={`/shop?category=${c}`} className={cn("rounded-full border px-3 py-1 text-sm", active === c ? "border-primary bg-primary/15" : "border-white/[0.08] text-muted hover:text-fg")}>
             {CATEGORY_LABELS[c]}
           </Link>
         ))}
       </nav>
 
       {shown.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-border px-4 py-10 text-center text-sm text-muted">The shop is empty. Run the database seed.</p>
+        <p className="rounded-xl border border-dashed border-white/[0.08] px-4 py-10 text-center text-sm text-muted">The shop is empty. Run the database seed.</p>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {shown.map((item) => {
             const rarity = RARITY_STYLES[item.rarity]!;
             return (
-              <article key={item.id} className={cn("flex flex-col rounded-card border bg-surface p-4", rarity.border)}>
+              <article key={item.id} className={cn("flex flex-col rounded-card border bg-white/[0.03] p-4 backdrop-blur transition-transform duration-300 hover:-translate-y-1", rarity.border)}>
                 <CosmeticPreview slug={item.slug} category={item.category} username={user.username} />
                 <div className="mt-3 flex items-center justify-between gap-2">
                   <h2 className="font-semibold">{item.name}</h2>

@@ -8,8 +8,8 @@ export async function SiteHeader() {
   const user = await getCurrentUser();
   const guestMode = env().GUEST_MODE;
   return (
-    <header className="sticky top-0 z-30 border-b border-border/60 bg-bg/70 backdrop-blur">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4">
+    <header className="sticky top-0 z-30 px-3 pt-3">
+      <div className="glass mx-auto flex h-16 max-w-6xl items-center justify-between rounded-2xl px-4">
         <Logo />
         <nav className="flex items-center gap-2">
           {user ? (
@@ -34,7 +34,7 @@ export async function SiteHeader() {
 
 export function SiteFooter() {
   return (
-    <footer className="border-t border-border/60 py-8 text-center text-xs text-muted">
+    <footer className="border-t border-white/[0.06] py-8 text-center text-xs text-muted">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-center gap-4 px-4">
         <span>© {new Date().getFullYear()} UMingle · 18+ only · Private beta</span>
         <Link href="/guidelines" className="hover:text-fg">

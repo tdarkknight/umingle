@@ -9,7 +9,7 @@ export function MissionList({ missions, compact = false }: { missions: MissionVi
   return (
     <ul className={cn("space-y-3", compact && "space-y-2.5")}>
       {missions.map((m) => (
-        <li key={m.id} className={cn("rounded-xl border border-border bg-surface-2/50 p-3", m.isCompleted && "border-success/40 bg-success/5")}>
+        <li key={m.id} className={cn("rounded-2xl border border-white/[0.07] bg-white/[0.03] p-3.5 transition-colors", m.isCompleted && "border-success/40 bg-success/5")}>
           <div className="flex items-start justify-between gap-3">
             <div>
               <p className="flex items-center gap-1.5 text-sm font-semibold">

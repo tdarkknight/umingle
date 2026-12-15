@@ -135,7 +135,7 @@ export function ChallengePanel({
   }
 
   return (
-    <div className="w-full max-w-sm rounded-xl border border-primary/40 bg-black/70 p-3.5 shadow-2xl backdrop-blur-md animate-fade-in" role="region" aria-label="Challenge">
+    <div className="ring-gradient w-full max-w-sm rounded-2xl bg-black/55 p-4 shadow-[0_20px_60px_-15px_rgb(139_92_246_/_0.6)] backdrop-blur-xl animate-fade-in" role="region" aria-label="Challenge">
       {header}
       <h3 className="mt-1.5 flex items-center gap-2 text-base font-bold">
         {view.title}
@@ -176,7 +176,7 @@ export function ChallengeResultToast({ result, onDismiss }: { result: ChallengeR
   }, [result, onDismiss]);
   const r = result.reward;
   return (
-    <div role="status" className="w-full max-w-sm rounded-xl border border-border bg-black/75 p-3.5 backdrop-blur-md animate-fade-in">
+    <div role="status" className="w-full max-w-sm rounded-2xl border border-white/10 bg-black/55 p-3.5 backdrop-blur-xl animate-fade-in">
       <p className="flex items-center gap-2 text-sm font-semibold">
         {result.status === "COMPLETED" ? <Sparkles className="size-4 text-coin" aria-hidden /> : null}
         {RESULT_TEXT[result.status]}
@@ -201,7 +201,7 @@ export function ProgressNotice({ id, title, detail, onDismiss }: { id: number; t
     return () => clearTimeout(t);
   }, [id, onDismiss]);
   return (
-    <div role="status" className="w-full max-w-sm rounded-xl border border-coin/40 bg-black/75 px-3.5 py-2.5 backdrop-blur-md animate-fade-in">
+    <div role="status" className="w-full max-w-sm rounded-2xl border border-coin/40 bg-black/60 px-4 py-3 shadow-[0_0_40px_-10px_rgb(251_191_36_/_0.6)] backdrop-blur-xl animate-fade-in">
       <p className="flex items-center gap-2 text-sm font-semibold">
         <Sparkles className="size-4 text-coin" aria-hidden /> {title}
       </p>

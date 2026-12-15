@@ -34,7 +34,7 @@ export default async function LeaderboardPage({ searchParams }: PageProps<"/lead
         <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
           <Trophy className="size-6 text-coin" aria-hidden /> Leaderboard
         </h1>
-        <div className="flex gap-1 rounded-xl border border-border bg-surface p-1 text-sm" role="tablist" aria-label="Metric">
+        <div className="flex gap-1 rounded-xl border border-white/[0.08] bg-white/[0.03] backdrop-blur p-1 text-sm" role="tablist" aria-label="Metric">
           {METRICS.map((m) => (
             <Link key={m.value} role="tab" aria-selected={metric === m.value} href={href(period, m.value)} className={cn("rounded-lg px-3 py-1.5", metric === m.value ? "bg-primary/20 text-fg" : "text-muted hover:text-fg")}>
               {m.label}
@@ -42,7 +42,7 @@ export default async function LeaderboardPage({ searchParams }: PageProps<"/lead
           ))}
         </div>
       </div>
-      <div className="flex gap-1 rounded-xl border border-border bg-surface p-1 text-sm" role="tablist" aria-label="Period">
+      <div className="flex gap-1 rounded-xl border border-white/[0.08] bg-white/[0.03] backdrop-blur p-1 text-sm" role="tablist" aria-label="Period">
         {PERIODS.map((p) => (
           <Link key={p.value} role="tab" aria-selected={period === p.value} href={href(p.value, metric)} className={cn("flex-1 rounded-lg px-3 py-2 text-center", period === p.value ? "bg-brand-gradient font-semibold text-white" : "text-muted hover:text-fg")}>
             {p.label}
@@ -56,7 +56,7 @@ export default async function LeaderboardPage({ searchParams }: PageProps<"/lead
           <ol>
             {rows.map((r) => (
               <li key={r.userId}>
-                <Link href={`/u/${r.username}`} className={cn("flex items-center gap-3 rounded-xl px-3 py-2.5 hover:bg-surface-2", r.userId === user.id && "bg-primary/10")}>
+                <Link href={`/u/${r.username}`} className={cn("flex items-center gap-3 rounded-xl px-3 py-2.5 hover:bg-white/[0.05]", r.userId === user.id && "bg-primary/10")}>
                   <span className={cn("w-7 text-center font-bold tabular-nums", r.rank === 1 ? "text-coin" : r.rank <= 3 ? "text-violet-300" : "text-muted")}>{r.rank}</span>
                   <UserAvatar username={r.username} size={32} />
                   <span className="flex-1 truncate font-medium">

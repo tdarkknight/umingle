@@ -8,7 +8,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   return (
     <div className="min-h-dvh">
       <AppNav user={user} avatar={equipped.avatar ?? null} frame={equipped.frame ?? null} />
-      <main className="mx-auto max-w-6xl px-4 py-8 animate-fade-in">{children}</main>
+      <main className="mx-auto max-w-6xl px-4 pb-28 pt-6 animate-fade-in md:pb-12 md:pt-8">{children}</main>
     </div>
   );
 }
