@@ -7,6 +7,7 @@ Gamified random video chat: meet people, complete challenges together, earn coin
 > Not ready for public launch: live moderation and real age verification are required first.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the architecture, schema, external services and milestones.
+To put it online, see [docs/DEPLOY.md](docs/DEPLOY.md) (one-click Render Blueprint, free plan).
 
 ## Stack
 

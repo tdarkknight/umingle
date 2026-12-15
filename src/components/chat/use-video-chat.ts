@@ -197,7 +197,7 @@ export function useVideoChat() {
 
   const connectSocket = useCallback(
     async (url: string) => {
-      const socket: ChatSocket = io(url, {
+      const options = {
         transports: ["websocket"],
         // Fetch a fresh short-lived token on every (re)connect.
         auth: (cb) => {
@@ -209,7 +209,9 @@ export function useVideoChat() {
             .catch(() => cb({ token: "" }));
         },
         reconnectionAttempts: 10,
-      });
+      } satisfies Parameters<typeof io>[1];
+      // Empty url: the realtime server shares the page's origin.
+      const socket: ChatSocket = url ? io(url, options) : io(options);
       socketRef.current = socket;
 
       socket.on("connect", () => {

@@ -95,6 +95,14 @@ async function main() {
     }
     console.log(`Dev invite codes: ${devInvites.join(", ")}`);
   }
+
+  // Optional first invite for a deployment, chosen by the operator (e.g. in the Render dashboard).
+  const bootstrap = process.env.BOOTSTRAP_INVITE_CODE?.trim().toUpperCase();
+  if (bootstrap) {
+    if (bootstrap.length < 8) throw new Error("BOOTSTRAP_INVITE_CODE must be at least 8 characters");
+    await db.inviteCode.upsert({ where: { code: bootstrap }, update: {}, create: { code: bootstrap, maxUses: 50 } });
+    console.log("Bootstrap invite code is ready (50 uses).");
+  }
 }
 
 main()
