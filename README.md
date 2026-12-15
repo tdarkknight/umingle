@@ -1,36 +1,72 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# UMingle
 
-## Getting Started
+Gamified random video chat: meet people, complete challenges together, earn coins and XP, unlock cosmetics.
 
-First, run the development server:
+> **Status: private beta, Phase 1 of 6.** Accounts, profiles, the dashboard and the landing page work.
+> Video matching, challenges, rewards, the shop and moderation tools are **not built yet** (see the roadmap).
+> Not ready for public launch: live moderation and real age verification are required first.
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the architecture, schema, external services and milestones.
+
+## Stack
+
+Next.js 16 (App Router) · React 19 · TypeScript · Tailwind CSS 4 · PostgreSQL · Prisma 7 · Zod · Vitest.
+Coming next: Socket.IO realtime server + WebRTC.
+
+## Getting started
+
+Requirements: Node 20.19+ and PostgreSQL 16 (or Docker).
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install                 # also generates the Prisma client
+cp .env.example .env        # then edit if needed
+docker compose up -d        # local Postgres (creates umingle + umingle_test)
+npm run db:migrate          # apply migrations
+npm run db:seed             # challenges, cosmetics, achievements + dev invite codes
+npm run dev                 # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Sign up at `/register` with the dev invite code `UM-BETA-TEST` (seeded only outside production).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Scripts
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Command | What it does |
+|---|---|
+| `npm run dev` | dev server |
+| `npm run build` / `npm start` | production build / serve |
+| `npm test` | unit + database integration tests (uses `umingle_test`) |
+| `npm run typecheck` / `npm run lint` | static checks |
+| `npm run db:migrate` | create/apply migrations in development |
+| `npm run db:deploy` | apply migrations in production |
+| `npm run db:seed` | idempotent seed |
+| `npm run invite:create -- 10 1` | print 10 single-use beta invite codes |
 
-## Learn More
+## Environment variables
 
-To learn more about Next.js, take a look at the following resources:
+See [.env.example](.env.example).
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+| Variable | Required | Notes |
+|---|---|---|
+| `DATABASE_URL` | yes | Postgres connection string |
+| `APP_URL` | yes | Public URL, used for OAuth redirects and email links |
+| `INVITE_ONLY` | yes | `true` keeps sign-up behind invite codes |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | no | Enables Google sign-in. Redirect URI: `${APP_URL}/api/auth/google/callback` |
+| `TEST_DATABASE_URL` | no | Defaults to the local `umingle_test` database |
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## What's real and what isn't yet
 
-## Deploy on Vercel
+| Feature | State |
+|---|---|
+| Email sign-up, login, logout, sign out everywhere | ✅ working, DB-backed sessions |
+| Invite-only beta | ✅ working, atomic code redemption |
+| 18+ gate | ✅ working, **self-declared date of birth only**. Needs a real age-assurance provider before public launch |
+| Google sign-in | ✅ implemented, needs your Google OAuth credentials to test |
+| Password reset | ✅ flow works; **no email provider yet**: in development the link is printed in the server console, in production the email is dropped |
+| Profiles + privacy (public/private) | ✅ working |
+| Dashboard | ✅ real data; matching button disabled until Phase 2 |
+| Rate limiting | ✅ in-memory, single instance only. Move to Redis before running several instances |
+| Video chat, challenges, coins, missions, leaderboards, shop, reports/blocks UI | ⏳ Phases 2–6 (tables already exist) |
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Testing
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+`npm test` runs pure logic tests (levels, age rules, validation, rate limit) and integration tests against a real Postgres database (registration, invite races, duplicate accounts, login, password reset, Google linking, onboarding, profile updates). The test database is migrated automatically and wiped between tests.

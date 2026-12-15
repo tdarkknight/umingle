@@ -1,0 +1,138 @@
+# UMingle architecture
+
+Status: Phase 1 (Foundation) implemented. Later phases are planned below and are **not built yet**.
+
+## 1. System overview
+
+```
+ Browser (Next.js React app)
+   │  HTTPS: pages, Server Actions, route handlers
+   │  WebSocket (Phase 2): matchmaking + WebRTC signaling
+   ▼
+ ┌─────────────────────────┐        ┌──────────────────────────┐
+ │ Web app (Next.js 16)    │        │ Realtime server (Phase 2) │
+ │ - UI (App Router, RSC)  │        │ Node + Socket.IO          │
+ │ - Server Actions        │        │ - matchmaking queue       │
+ │ - src/server/* services │        │ - signaling relay (SDP/ICE)│
+ │   (auth, economy, ...)  │        │ - match lifecycle events  │
+ └───────────┬─────────────┘        └────────────┬─────────────┘
+             │ Prisma                            │ Prisma (same schema)
+             ▼                                   ▼
+        ┌──────────────────────────────────────────────┐
+        │ PostgreSQL (source of truth)                  │
+        └──────────────────────────────────────────────┘
+ Video: peer-to-peer WebRTC between browsers, with STUN/TURN for NAT traversal.
+```
+
+### Responsibilities
+
+| Layer | Lives in | Does | Never does |
+|---|---|---|---|
+| UI | `src/app`, `src/components` | Render, collect input, call actions | Compute rewards, trust its own balance |
+| Pure logic | `src/lib` | Level math, age rules, validation schemas | Touch the DB or secrets |
+| Server services | `src/server` | Auth, sessions, invites, (later) rewards, purchases, moderation | Run in the browser (`server-only` guard) |
+| Realtime | `realtime/` (Phase 2) | Queue, pairing, signaling, presence | Award coins directly; it calls the same services |
+| Database | `prisma/` | Constraints, ledger, migrations | n/a |
+
+### Key decisions
+
+1. **DB-backed sessions instead of Auth.js JWTs.** The realtime server must authenticate the same users and see bans and logouts immediately. An opaque cookie token (stored hashed in `sessions`) works for both servers. Google sign-in uses `arctic` (OAuth 2 + PKCE). This is a documented deviation from "Auth.js or Supabase Auth".
+2. **Peer-to-peer WebRTC first, LiveKit later.** For 1:1 calls P2P is cheapest and lowest latency. We need a TURN server (managed: Cloudflare Calls TURN, Twilio, Metered; or self-hosted coturn) because roughly 10–20% of users sit behind NATs that block direct connections. If we later need server-side moderation of video frames or recording for reports, we switch to an SFU (LiveKit Cloud) behind the same signaling interface.
+3. **Coin ledger.** `coin_transactions` is append-only with a unique `idempotency_key`. `users.coin_balance` is a cache updated in the same DB transaction, with a `CHECK (coin_balance >= 0)` so double spending fails at the database even if app code has a bug.
+4. **XP ledger.** `xp_events` makes daily and weekly leaderboards a simple `SUM ... WHERE created_at >= ...` query.
+5. **Invite-only beta + 18+ gate.** Sign-up needs an invite code while `INVITE_ONLY=true`. Under-18 sign-ups are rejected before anything is stored. The age check is self-declared; real age assurance (e.g. Yoti, Persona) is a launch blocker for a public release.
+6. **Next.js 16 with Cache Components off.** Almost every page is per-user, so the classic dynamic rendering model is simpler and less error prone for now.
+
+## 2. Folder structure
+
+```
+prisma/
+  schema.prisma          all tables for every phase
+  migrations/            SQL migrations (incl. CHECK constraints, case-insensitive unique indexes)
+  seed.ts                challenges, cosmetics, achievements, dev invite codes
+scripts/
+  create-invite.ts       npm run invite:create -- <count> <maxUses>
+src/
+  app/
+    page.tsx             landing
+    (auth)/              login, register, forgot/reset password, onboarding, ineligible + actions.ts
+    (app)/               signed-in shell: dashboard, settings
+    u/[username]/        public profile
+    guidelines/          community guidelines
+    api/auth/google/     OAuth start + callback
+    api/health/          health check (DB ping)
+  components/
+    ui/                  design system primitives (button, card, input, badge, progress, alert, ...)
+    forms/               field, submit button, Google sign-in
+    layout/              app nav, site header/footer
+  lib/                   pure, shared logic + zod schemas (unit tested)
+  server/
+    auth/                sessions, passwords, tokens, Google, current user
+    services/            accounts, invites, profiles (integration tested)
+    db.ts env.ts rate-limit.ts mail.ts request.ts
+  proxy.ts               optimistic redirect for signed-out users
+  generated/prisma/      generated client (git-ignored)
+realtime/                Phase 2: Socket.IO server (not created yet)
+tests/                   test DB setup and helpers
+docs/                    this file
+```
+
+## 3. Database schema plan
+
+All tables exist from the first migration so later phases only add code, not risky schema rewrites.
+
+| Table | Purpose | Notable constraints |
+|---|---|---|
+| `users` | identity, profile, cached level/xp/coins, counters, status | unique email + username (case-insensitive), `coin_balance >= 0` |
+| `sessions` | login sessions (hashed token) | unique `token_hash`, expiry index |
+| `oauth_accounts` | Google links | unique (provider, provider_account_id) |
+| `password_reset_tokens` | single-use, 1 hour, hashed | unique `token_hash` |
+| `invite_codes` | beta invites | `uses <= max_uses`, atomic consume |
+| `matches` | one row per pairing | `user_one_id <> user_two_id`, indexes for repeat-match checks |
+| `challenges` | challenge catalogue | non-negative rewards |
+| `match_challenges` | challenge instance in a match, lifecycle PENDING→ACCEPTED→ACTIVE→COMPLETED (+DECLINED/EXPIRED/CANCELLED/DISPUTED), both users' accept + confirm flags, secret assignee | |
+| `coin_transactions` | immutable coin ledger | unique `idempotency_key`, `amount <> 0`, `balance_after >= 0` |
+| `xp_events` | XP ledger for leaderboards | unique `idempotency_key` |
+| `cosmetic_items` | shop catalogue with rarity | price >= 0 |
+| `user_inventory` | owned items + equipped flag | unique (user, item) so an item can't be bought twice |
+| `daily_missions`, `user_missions` | daily objectives + per-user progress | unique (date, type), unique (user, mission) |
+| `achievements`, `user_achievements` | badges | unique (user, achievement) |
+| `reports` | user reports with reason + status | one report per reporter/target/match, no self-reports |
+| `blocks` | user blocks (never match again) | unique pair, no self-blocks |
+| `moderation_actions` | audit trail of warn/suspend/ban | |
+
+## 4. External services
+
+| Service | Needed for | Phase | Status |
+|---|---|---|---|
+| PostgreSQL (Neon, Supabase, RDS, or Docker locally) | everything | 1 | required |
+| Google OAuth client | "Continue with Google" | 1 | optional, hidden if not configured |
+| Email provider (Resend, Postmark, SES) | password reset emails in production | 1 | **not wired yet**; dev prints the link to the server console |
+| Host for the web app (Vercel) | deploy | 6 | |
+| Host for the realtime server (Fly.io, Railway, Render) | WebSockets need a long-lived process; Vercel functions can't hold them | 2 | |
+| TURN server (Cloudflare/Twilio/Metered or coturn) | reliable video behind strict NATs | 2 | |
+| Redis (Upstash) | shared rate limits + matchmaking queue across instances | 2 / 6 | in-memory for now (single instance only) |
+| Content moderation (e.g. Hive, Sightengine, or human review tooling) | live safety | 6 | **launch blocker** for public access |
+| Age assurance provider (e.g. Yoti, Persona) | real 18+ verification | 6 | **launch blocker** for public access |
+
+## 5. Milestones
+
+| Phase | Scope | Done when |
+|---|---|---|
+| **1. Foundation** ✅ | stack, schema + migrations, seed, auth (email, Google, reset, logout), invite-only beta, 18+ gate, profiles + privacy, design system, landing, dashboard, tests | build, lint, typecheck and tests pass; register → dashboard → settings → logout → login works in a real browser |
+| 2. Video chat | realtime server, cookie auth on socket, queue, pairing with block + repeat-match + cooldown rules, WebRTC P2P with TURN, camera/mic permission UX, skip, disconnect, reconnect, match lifecycle rows | two browsers can match, see each other, skip and rematch; blocked users never pair |
+| 3. Challenges | challenge selection per match, shared + secret flows, both-sides accept, timers, completion confirmation from both users plus server checks (min match duration, timer elapsed), idempotent reward, disputes | a completed challenge pays exactly once even with retries |
+| 4. Gamification | wallet + history page, XP/levels, daily missions (UTC reset), streaks, daily/weekly/all-time leaderboards, daily earning caps | caps and idempotency covered by tests |
+| 5. Marketplace | shop, purchase (ledger debit in a transaction), inventory, equip, profile cosmetics | can't buy without balance, can't buy twice |
+| 6. Safety & launch | report flow (ends match), block, moderator queue + suspend/ban, abuse heuristics (alt farming), Redis limits, load test, mobile polish, deploy | moderation and age assurance in place before opening beyond invites |
+
+## 6. Safety rules built into the plan
+
+- 18+ only. Under-18 sign-ups are rejected and their birth date is not stored.
+- Invite-only until moderation and real age assurance exist.
+- No custom avatar URLs (prevents explicit images and IP-leaking links); avatars are generated or come from the cosmetic shop.
+- Secret challenges are restricted to harmless outcomes (make them laugh, say a word, tell a joke). Nothing asks for personal info, contact details, money, or going off-platform. Every challenge can be declined.
+- No physical stunts; movement challenges are seated and optional.
+- Coins are never awarded on one user's say-so (Phase 3 requires both confirmations plus server checks).
+- No video recording by default.
+- Email and date of birth are never shown to other users.

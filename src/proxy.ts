@@ -1,0 +1,18 @@
+import { NextResponse, type NextRequest } from "next/server";
+
+/**
+ * Optimistic auth redirect only: checks that a session cookie exists.
+ * Real authorization happens on the server for every page and action
+ * (see src/server/auth/current-user.ts).
+ */
+export function proxy(request: NextRequest) {
+  if (!request.cookies.has("umingle_session")) {
+    const url = new URL("/login", request.url);
+    return NextResponse.redirect(url);
+  }
+  return NextResponse.next();
+}
+
+export const config = {
+  matcher: ["/dashboard/:path*", "/settings/:path*", "/onboarding/:path*"],
+};
