@@ -9,6 +9,11 @@ const schema = z.object({
     .enum(["true", "false"])
     .default("true")
     .transform((v) => v === "true"),
+  // Open testing: one-click guest access, no sign-up form (see /start).
+  GUEST_MODE: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((v) => v === "true"),
   REALTIME_SECRET: z.string().optional(),
   NEXT_PUBLIC_REALTIME_URL: z.string().url().optional(),
   // "true" when the realtime server runs inside the web process (`npm run start:combined`):

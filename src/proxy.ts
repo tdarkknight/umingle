@@ -7,7 +7,7 @@ import { NextResponse, type NextRequest } from "next/server";
  */
 export function proxy(request: NextRequest) {
   if (!request.cookies.has("umingle_session")) {
-    const url = new URL("/login", request.url);
+    const url = new URL(process.env.GUEST_MODE === "true" ? "/start" : "/login", request.url);
     return NextResponse.redirect(url);
   }
   return NextResponse.next();
