@@ -56,14 +56,18 @@ export default async function DashboardPage() {
           <Progress value={progress.ratio} label={`Level ${progress.level} progress`} />
         </div>
         <div className="flex flex-col items-start gap-1 md:items-end">
-          <span
-            aria-disabled="true"
-            className="inline-flex h-12 cursor-not-allowed items-center gap-2 rounded-xl bg-brand-gradient px-6 font-semibold text-white opacity-50"
-          >
-            <Video className="size-5" aria-hidden />
-            Start Matching
-          </span>
-          <span className="text-xs text-muted">Video matching opens in the next update.</span>
+          {suspended ? (
+            <span aria-disabled="true" className="inline-flex h-12 cursor-not-allowed items-center gap-2 rounded-xl bg-brand-gradient px-6 font-semibold text-white opacity-50">
+              <Video className="size-5" aria-hidden />
+              Start Matching
+            </span>
+          ) : (
+            <Link href="/chat" className="inline-flex h-12 items-center gap-2 rounded-xl bg-brand-gradient px-6 font-semibold text-white shadow-lg shadow-primary/20 hover:brightness-110">
+              <Video className="size-5" aria-hidden />
+              Start Matching
+            </Link>
+          )}
+          <span className="text-xs text-muted">18+ · Be kind · Report anything off</span>
         </div>
       </Card>
 

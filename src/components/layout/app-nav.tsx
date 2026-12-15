@@ -8,7 +8,7 @@ import type { CurrentUser } from "@/server/auth/current-user";
 
 const links = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, ready: true },
-  { href: null, label: "Match", icon: Video, ready: false, phase: 2 },
+  { href: "/chat", label: "Match", icon: Video, ready: true },
   { href: null, label: "Missions", icon: Swords, ready: false, phase: 4 },
   { href: null, label: "Shop", icon: ShoppingBag, ready: false, phase: 5 },
   { href: null, label: "Leaderboard", icon: Trophy, ready: false, phase: 4 },
@@ -53,6 +53,16 @@ export function AppNav({ user }: { user: CurrentUser }) {
           </form>
         </div>
       </div>
+      <nav aria-label="Main mobile" className="flex gap-1 overflow-x-auto border-t border-border px-2 py-1.5 md:hidden">
+        {links
+          .filter((l) => l.ready && l.href)
+          .map((l) => (
+            <Link key={l.label} href={l.href!} className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm text-muted hover:bg-surface-2 hover:text-fg">
+              <l.icon className="size-4" aria-hidden />
+              {l.label}
+            </Link>
+          ))}
+      </nav>
     </header>
   );
 }

@@ -1,6 +1,6 @@
 # UMingle architecture
 
-Status: Phase 1 (Foundation) implemented. Later phases are planned below and are **not built yet**.
+Status: Phases 1 (Foundation) and 2 (Video chat) implemented. Later phases are planned below and are **not built yet**.
 
 ## 1. System overview
 
@@ -10,7 +10,7 @@ Status: Phase 1 (Foundation) implemented. Later phases are planned below and are
    │  WebSocket (Phase 2): matchmaking + WebRTC signaling
    ▼
  ┌─────────────────────────┐        ┌──────────────────────────┐
- │ Web app (Next.js 16)    │        │ Realtime server (Phase 2) │
+ │ Web app (Next.js 16)    │        │ Realtime server (realtime/)│
  │ - UI (App Router, RSC)  │        │ Node + Socket.IO          │
  │ - Server Actions        │        │ - matchmaking queue       │
  │ - src/server/* services │        │ - signaling relay (SDP/ICE)│
@@ -31,12 +31,12 @@ Status: Phase 1 (Foundation) implemented. Later phases are planned below and are
 | UI | `src/app`, `src/components` | Render, collect input, call actions | Compute rewards, trust its own balance |
 | Pure logic | `src/lib` | Level math, age rules, validation schemas | Touch the DB or secrets |
 | Server services | `src/server` | Auth, sessions, invites, (later) rewards, purchases, moderation | Run in the browser (`server-only` guard) |
-| Realtime | `realtime/` (Phase 2) | Queue, pairing, signaling, presence | Award coins directly; it calls the same services |
+| Realtime | `realtime/` | Queue, pairing, signaling, match lifecycle, in-chat report/block | Award coins directly; it calls the same services |
 | Database | `prisma/` | Constraints, ledger, migrations | n/a |
 
 ### Key decisions
 
-1. **DB-backed sessions instead of Auth.js JWTs.** The realtime server must authenticate the same users and see bans and logouts immediately. An opaque cookie token (stored hashed in `sessions`) works for both servers. Google sign-in uses `arctic` (OAuth 2 + PKCE). This is a documented deviation from "Auth.js or Supabase Auth".
+1. **DB-backed sessions instead of Auth.js JWTs.** Bans and logouts take effect immediately. The realtime server may run on another domain, so the browser asks the web app (`POST /api/realtime/token`) for a 2-minute HMAC-signed token and presents it when the socket connects; the realtime server verifies it and re-reads the user from the database (banned, suspended, under-age users are refused). Google sign-in uses `arctic` (OAuth 2 + PKCE). This is a documented deviation from "Auth.js or Supabase Auth".
 2. **Peer-to-peer WebRTC first, LiveKit later.** For 1:1 calls P2P is cheapest and lowest latency. We need a TURN server (managed: Cloudflare Calls TURN, Twilio, Metered; or self-hosted coturn) because roughly 10–20% of users sit behind NATs that block direct connections. If we later need server-side moderation of video frames or recording for reports, we switch to an SFU (LiveKit Cloud) behind the same signaling interface.
 3. **Coin ledger.** `coin_transactions` is append-only with a unique `idempotency_key`. `users.coin_balance` is a cache updated in the same DB transaction, with a `CHECK (coin_balance >= 0)` so double spending fails at the database even if app code has a bug.
 4. **XP ledger.** `xp_events` makes daily and weekly leaderboards a simple `SUM ... WHERE created_at >= ...` query.
@@ -72,7 +72,11 @@ src/
     db.ts env.ts rate-limit.ts mail.ts request.ts
   proxy.ts               optimistic redirect for signed-out users
   generated/prisma/      generated client (git-ignored)
-realtime/                Phase 2: Socket.IO server (not created yet)
+realtime/
+  server.ts              Socket.IO server: auth, queue, signaling relay, match lifecycle, report/block
+  index.ts               process entry (health check on /health)
+src/lib/realtime/        shared protocol types, matchmaking queue, token sign/verify
+src/components/chat/     useVideoChat hook (media, socket, RTCPeerConnection) + chat UI
 tests/                   test DB setup and helpers
 docs/                    this file
 ```
@@ -120,7 +124,7 @@ All tables exist from the first migration so later phases only add code, not ris
 | Phase | Scope | Done when |
 |---|---|---|
 | **1. Foundation** ✅ | stack, schema + migrations, seed, auth (email, Google, reset, logout), invite-only beta, 18+ gate, profiles + privacy, design system, landing, dashboard, tests | build, lint, typecheck and tests pass; register → dashboard → settings → logout → login works in a real browser |
-| 2. Video chat | realtime server, cookie auth on socket, queue, pairing with block + repeat-match + cooldown rules, WebRTC P2P with TURN, camera/mic permission UX, skip, disconnect, reconnect, match lifecycle rows | two browsers can match, see each other, skip and rematch; blocked users never pair |
+| **2. Video chat** ✅ | realtime server, signed token auth on socket, queue, pairing with block + repeat-match + cooldown rules, WebRTC P2P with TURN, camera/mic permission UX, skip, disconnect, reconnect, match lifecycle rows | two browsers can match, see each other, skip and rematch; blocked users never pair |
 | 3. Challenges | challenge selection per match, shared + secret flows, both-sides accept, timers, completion confirmation from both users plus server checks (min match duration, timer elapsed), idempotent reward, disputes | a completed challenge pays exactly once even with retries |
 | 4. Gamification | wallet + history page, XP/levels, daily missions (UTC reset), streaks, daily/weekly/all-time leaderboards, daily earning caps | caps and idempotency covered by tests |
 | 5. Marketplace | shop, purchase (ledger debit in a transaction), inventory, equip, profile cosmetics | can't buy without balance, can't buy twice |
@@ -136,3 +140,14 @@ All tables exist from the first migration so later phases only add code, not ris
 - Coins are never awarded on one user's say-so (Phase 3 requires both confirmations plus server checks).
 - No video recording by default.
 - Email and date of birth are never shown to other users.
+
+## 7. Video chat flow (Phase 2)
+
+1. Browser asks for camera + mic, then `POST /api/realtime/token` → `{ token, url, iceServers }`.
+2. Socket connects with the token; server verifies it and loads the user (refuses banned, suspended, non-eligible).
+3. `queue:join` → server loads the user's blocks and partners from the last 10 minutes, then pairs them with the longest-waiting compatible user. A `matches` row is created (CONNECTING).
+4. `match:found` to both; the earlier joiner is the initiator and sends the SDP offer. Offers, answers and ICE candidates are relayed only between the two users of that match (size-checked).
+5. When both report `match:connected`, the row becomes ACTIVE and both users' `total_matches` go up. If that doesn't happen within 30 s the match ends with TIMEOUT.
+6. Next/Stop/Report/Block end the match (ENDED, or ABORTED if video never connected). The reported user only sees a normal "partner left".
+7. If someone's connection drops, their partner sees "reconnecting" for 10 s; if they come back, the returning user sends a fresh offer. Otherwise the match ends with DISCONNECT.
+8. Opening a second tab replaces the first connection (one socket per user).

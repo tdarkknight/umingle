@@ -9,6 +9,12 @@ const schema = z.object({
     .enum(["true", "false"])
     .default("true")
     .transform((v) => v === "true"),
+  REALTIME_SECRET: z.string().optional(),
+  NEXT_PUBLIC_REALTIME_URL: z.string().url().optional(),
+  STUN_URLS: z.string().optional(),
+  TURN_URLS: z.string().optional(),
+  TURN_USERNAME: z.string().optional(),
+  TURN_CREDENTIAL: z.string().optional(),
   GOOGLE_CLIENT_ID: z.string().optional(),
   GOOGLE_CLIENT_SECRET: z.string().optional(),
 });
@@ -33,4 +39,16 @@ export function env() {
 export function isGoogleConfigured() {
   const e = env();
   return Boolean(e.GOOGLE_CLIENT_ID && e.GOOGLE_CLIENT_SECRET);
+}
+
+export function realtimeConfig() {
+  const e = env();
+  if (!e.REALTIME_SECRET || e.REALTIME_SECRET.length < 32 || !e.NEXT_PUBLIC_REALTIME_URL) return null;
+  const list = (v?: string) => (v ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  const iceServers: { urls: string[]; username?: string; credential?: string }[] = [];
+  const stun = list(e.STUN_URLS);
+  iceServers.push({ urls: stun.length ? stun : ["stun:stun.l.google.com:19302"] });
+  const turn = list(e.TURN_URLS);
+  if (turn.length) iceServers.push({ urls: turn, username: e.TURN_USERNAME, credential: e.TURN_CREDENTIAL });
+  return { secret: e.REALTIME_SECRET, url: e.NEXT_PUBLIC_REALTIME_URL, iceServers, hasTurn: turn.length > 0 };
 }
