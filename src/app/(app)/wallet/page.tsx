@@ -45,7 +45,7 @@ export default async function WalletPage({ searchParams }: PageProps<"/wallet">)
           </div>
         </CardHeader>
         {wallet.rows.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-border px-4 py-6 text-center text-sm text-muted">
+          <p className="rounded-xl border border-dashed border-white/[0.08] px-4 py-6 text-center text-sm text-muted">
             No transactions yet. Complete challenges in a match to earn coins.
           </p>
         ) : (

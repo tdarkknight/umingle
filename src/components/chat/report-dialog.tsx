@@ -47,7 +47,7 @@ export function ReportDialog({
 
   return (
     <div role="dialog" aria-modal="true" aria-labelledby="report-title" className="fixed inset-0 z-50 grid place-items-center bg-black/70 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-md rounded-card border border-border bg-surface p-6 shadow-2xl">
+      <div className="w-full max-w-md glass rounded-card bg-surface/90 p-6 shadow-2xl">
         <div className="mb-4 flex items-center justify-between">
           <h2 id="report-title" className="flex items-center gap-2 text-lg font-semibold">
             <Flag className="size-5 text-danger" aria-hidden /> Report this person
@@ -60,7 +60,7 @@ export function ReportDialog({
         <fieldset className="space-y-2">
           <legend className="sr-only">Reason</legend>
           {REASONS.map((r) => (
-            <label key={r.value} className="flex cursor-pointer items-center gap-3 rounded-xl border border-border px-3 py-2.5 text-sm has-[:checked]:border-danger has-[:checked]:bg-danger/10">
+            <label key={r.value} className="flex cursor-pointer items-center gap-3 rounded-xl border border-white/[0.08] px-3 py-2.5 text-sm has-[:checked]:border-danger has-[:checked]:bg-danger/10">
               <input type="radio" name="reason" value={r.value} checked={reason === r.value} onChange={() => setReason(r.value)} className="accent-danger" />
               {r.label}
             </label>

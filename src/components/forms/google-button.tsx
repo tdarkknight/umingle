@@ -15,14 +15,14 @@ export function GoogleSignIn({ inviteOnly, label }: { inviteOnly: boolean; label
           name="invite"
           placeholder="Invite code (new accounts)"
           aria-label="Invite code for Google sign-up"
-          className="h-10 w-full rounded-xl border border-border bg-surface-2 px-3.5 text-sm placeholder:text-muted/70 focus:border-primary focus:outline-none"
+          className="h-10 w-full rounded-xl border border-white/[0.08] bg-white/[0.04] px-3.5 text-sm placeholder:text-muted/70 focus:border-primary focus:outline-none"
           maxLength={64}
           autoComplete="off"
         />
       ) : null}
       <button
         type="submit"
-        className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-border bg-surface-2 text-sm font-semibold hover:bg-border/60"
+        className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-white/[0.08] bg-white/[0.04] text-sm font-semibold hover:bg-border/60"
       >
         <GoogleIcon />
         {label}

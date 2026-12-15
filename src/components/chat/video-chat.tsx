@@ -43,8 +43,14 @@ export function VideoChat({ hasTurn, chatBackground, effect }: { hasTurn: boolea
 
   return (
     <div className="space-y-4">
-      <div className={cn("relative overflow-hidden rounded-card border border-border", (chatBackground && CHAT_BACKGROUNDS[chatBackground]) || "bg-black")}>
-        <div className="relative aspect-[3/4] w-full sm:aspect-video">
+      <div
+        className={cn(
+          "relative overflow-hidden rounded-[1.75rem] border border-white/10 shadow-[0_30px_80px_-30px_rgb(99_102_241_/_0.55)] transition-shadow duration-500",
+          phase.name === "connected" && "shadow-[0_30px_90px_-24px_rgb(34_211_238_/_0.45)]",
+          (chatBackground && CHAT_BACKGROUNDS[chatBackground]) || "bg-black",
+        )}
+      >
+        <div className="relative aspect-[3/4] max-h-[72dvh] w-full sm:aspect-video">
           {/* Remote video */}
           <VideoTile stream={chat.remoteStream} label={peer ? `${peer.username}'s video` : "Partner video"} className={cn(!chat.remoteStream && "opacity-0")} />
 
@@ -52,9 +58,9 @@ export function VideoChat({ hasTurn, chatBackground, effect }: { hasTurn: boolea
           {!chat.remoteStream ? <StatusOverlay phase={phase} onEnable={chat.enableMedia} onStart={chat.start} /> : null}
 
           {/* Top bar */}
-          <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-2 bg-gradient-to-b from-black/60 to-transparent p-3">
+          <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-2 bg-gradient-to-b from-black/70 via-black/20 to-transparent p-4">
             {peer ? (
-              <div className="flex items-center gap-2 rounded-full bg-black/50 py-1 pl-1 pr-3 backdrop-blur">
+              <div className="flex items-center gap-2 rounded-full border border-white/10 bg-black/40 py-1 pl-1 pr-3 backdrop-blur-md">
                 <UserAvatar username={peer.username} size={28} avatar={peer.cosmetics.avatar} frame={peer.cosmetics.frame} />
                 <Username name={peer.username} effect={peer.cosmetics.nameEffect} className="text-sm font-semibold" />
                 <Badge variant="primary">Lv {peer.level}</Badge>
@@ -74,7 +80,7 @@ export function VideoChat({ hasTurn, chatBackground, effect }: { hasTurn: boolea
           ) : null}
 
           {/* Challenge card + results */}
-          <div className="absolute bottom-3 left-3 right-28 flex flex-col items-start gap-2 sm:right-52">
+          <div className="absolute bottom-4 left-4 right-4 flex flex-col items-start gap-2 sm:right-56">
             {chat.notices.map((n) => (
               <ProgressNotice key={n.id} {...n} onDismiss={chat.dismissNotice} />
             ))}
@@ -91,11 +97,11 @@ export function VideoChat({ hasTurn, chatBackground, effect }: { hasTurn: boolea
           </div>
 
           {/* Local preview */}
-          <div className="absolute bottom-3 right-3 w-24 overflow-hidden rounded-xl border border-white/15 shadow-xl sm:w-44">
+          <div className="absolute right-4 top-16 w-24 overflow-hidden rounded-2xl sm:top-auto sm:bottom-4 border border-white/20 shadow-[0_12px_40px_-8px_rgb(0_0_0_/_0.8)] ring-1 ring-black/40 sm:w-48">
             <div className="relative aspect-[3/4] sm:aspect-video">
               <VideoTile stream={chat.localStream} muted mirrored label="Your camera" className={cn(!chat.camOn && "opacity-0")} />
               {!chat.localStream || !chat.camOn ? (
-                <div className="absolute inset-0 grid place-items-center bg-surface-2 text-muted">
+                <div className="absolute inset-0 grid place-items-center bg-white/[0.04] text-muted">
                   <CameraOff className="size-5" aria-hidden />
                 </div>
               ) : null}
@@ -105,21 +111,21 @@ export function VideoChat({ hasTurn, chatBackground, effect }: { hasTurn: boolea
       </div>
 
       {/* Controls */}
-      <div className="flex flex-wrap items-center justify-center gap-2">
-        <Button variant="secondary" size="icon" onClick={chat.toggleMic} disabled={!chat.localStream} aria-pressed={!chat.micOn} aria-label={chat.micOn ? "Mute microphone" : "Unmute microphone"}>
+      <div className="glass mx-auto flex w-fit max-w-full items-center justify-center gap-1.5 rounded-full p-1.5 sm:gap-2 sm:p-2">
+        <Button variant="secondary" size="icon" className={cn(!chat.micOn && "border-danger/40 bg-danger/15")} onClick={chat.toggleMic} disabled={!chat.localStream} aria-pressed={!chat.micOn} aria-label={chat.micOn ? "Mute microphone" : "Unmute microphone"}>
           {chat.micOn ? <Mic /> : <MicOff className="text-danger" />}
         </Button>
-        <Button variant="secondary" size="icon" onClick={chat.toggleCam} disabled={!chat.localStream} aria-pressed={!chat.camOn} aria-label={chat.camOn ? "Turn camera off" : "Turn camera on"}>
+        <Button variant="secondary" size="icon" className={cn(!chat.camOn && "border-danger/40 bg-danger/15")} onClick={chat.toggleCam} disabled={!chat.localStream} aria-pressed={!chat.camOn} aria-label={chat.camOn ? "Turn camera off" : "Turn camera on"}>
           {chat.camOn ? <Camera /> : <CameraOff className="text-danger" />}
         </Button>
 
         {busy ? (
           <>
-            <Button size="lg" onClick={chat.next} disabled={!inMatch} className="min-w-36">
+            <Button size="lg" onClick={chat.next} disabled={!inMatch} className="min-w-28 sm:min-w-36">
               <SkipForward aria-hidden /> Next
             </Button>
-            <Button size="lg" variant="secondary" onClick={chat.stop}>
-              <Square aria-hidden /> Stop
+            <Button size="lg" variant="secondary" onClick={chat.stop} aria-label="Stop" className="px-4 sm:px-7">
+              <Square aria-hidden /> <span className="hidden sm:inline">Stop</span>
             </Button>
           </>
         ) : (
@@ -128,18 +134,21 @@ export function VideoChat({ hasTurn, chatBackground, effect }: { hasTurn: boolea
           </Button>
         )}
 
-        <Button variant="outline" size="lg" onClick={() => setReportOpen(true)} disabled={!inMatch} className="text-red-300">
-          <Flag aria-hidden /> Report
+        <span aria-hidden className="mx-1 hidden h-7 w-px bg-white/10 sm:block" />
+        <Button variant="ghost" size="lg" aria-label="Report" onClick={() => setReportOpen(true)} disabled={!inMatch} className="px-4 text-red-300 sm:px-7 hover:bg-red-500/10 hover:text-red-200">
+          <Flag aria-hidden /> <span className="hidden sm:inline">Report</span>
         </Button>
         <Button
           variant="ghost"
           size="lg"
+          aria-label="Block"
+          className="px-4 sm:px-7"
           onClick={() => {
             if (window.confirm("Block this person? You won't be matched with them again.")) void chat.block();
           }}
           disabled={!inMatch}
         >
-          <Ban aria-hidden /> Block
+          <Ban aria-hidden /> <span className="hidden sm:inline">Block</span>
         </Button>
       </div>
 
@@ -184,29 +193,31 @@ function StatusPill({ phase }: { phase: ChatPhase }) {
   if (phase.name === "connected") {
     const s = Math.max(0, Math.floor((now - phase.since) / 1000));
     return (
-      <span className="flex items-center gap-1.5 rounded-full bg-black/50 px-3 py-1 text-xs tabular-nums backdrop-blur" role="status">
-        <span className="size-2 rounded-full bg-success" /> Live · {Math.floor(s / 60)}:{String(s % 60).padStart(2, "0")}
+      <span className="flex items-center gap-1.5 rounded-full border border-white/10 bg-black/40 px-3 py-1 text-xs font-medium tabular-nums backdrop-blur-md" role="status">
+        <span className="relative flex size-2"><span className="absolute inset-0 animate-ping rounded-full bg-success/70" /><span className="relative size-2 rounded-full bg-success" /></span> Live · {Math.floor(s / 60)}:{String(s % 60).padStart(2, "0")}
       </span>
     );
   }
   const item = map[phase.name];
   if (!item) return null;
   return (
-    <span className="flex items-center gap-1.5 rounded-full bg-black/50 px-3 py-1 text-xs backdrop-blur" role="status">
+    <span className="flex items-center gap-1.5 rounded-full border border-white/10 bg-black/40 px-3 py-1 text-xs font-medium backdrop-blur-md" role="status">
       <span className={cn("size-2 rounded-full", item.dot)} /> {item.text}
     </span>
   );
 }
 
 function StatusOverlay({ phase, onEnable, onStart }: { phase: ChatPhase; onEnable: () => void; onStart: () => void }) {
-  const wrap = "absolute inset-0 grid place-items-center bg-glow p-6 text-center";
+  const wrap = "absolute inset-0 grid place-items-center bg-[radial-gradient(circle_at_50%_40%,rgb(76_42_138_/_0.55),rgb(11_21_48_/_0.9)_60%,#07070c)] p-6 text-center";
   switch (phase.name) {
     case "idle":
       return (
         <div className={wrap}>
           <div className="max-w-sm">
-            <Video className="mx-auto size-10 text-accent-bright" aria-hidden />
-            <h2 className="mt-3 text-xl font-bold">Ready to meet someone?</h2>
+            <span className="mx-auto grid size-16 place-items-center rounded-2xl border border-white/10 bg-white/[0.06] shadow-[0_0_40px_-6px_rgb(56_189_248_/_0.6)]">
+              <Video className="size-7 text-accent-bright" aria-hidden />
+            </span>
+            <h2 className="mt-5 text-2xl font-bold">Ready to meet someone?</h2>
             <p className="mt-2 text-sm text-muted">We&apos;ll ask for camera and microphone access. Nothing is recorded.</p>
             <Button className="mt-5" onClick={onEnable}>
               <Camera aria-hidden /> Turn on camera
@@ -241,7 +252,7 @@ function StatusOverlay({ phase, onEnable, onStart }: { phase: ChatPhase; onEnabl
       return (
         <div className={wrap}>
           <div className="max-w-sm">
-            <h2 className="text-xl font-bold">You look great.</h2>
+            <h2 className="text-2xl font-bold">You look great. ✨</h2>
             <p className="mt-2 text-sm text-muted">Press Start to be matched with a random person.</p>
             <Button className="mt-5" size="lg" onClick={onStart}>
               <Video aria-hidden /> Start Matching
@@ -255,6 +266,7 @@ function StatusOverlay({ phase, onEnable, onStart }: { phase: ChatPhase; onEnabl
         <div className={wrap}>
           <div>
             <div className="relative mx-auto size-20">
+              <span className="absolute -inset-6 animate-ping rounded-full bg-primary/15 [animation-duration:2s]" />
               <span className="absolute inset-0 animate-ping rounded-full bg-primary/30" />
               <span className="relative grid size-20 place-items-center rounded-full bg-brand-gradient">
                 <Search className="size-8 text-white" aria-hidden />
